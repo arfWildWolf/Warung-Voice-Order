@@ -1,0 +1,123 @@
+import unittest
+
+from order_parser import parse_order
+
+
+class ParseOrderTests(unittest.TestCase):
+    def test_extracts_multiple_items_and_digit_quantities(self):
+        self.assertEqual(
+            parse_order("dua nasi goreng dan 3 es teh"),
+            [
+                {"item": "nasi goreng", "quantity": 2},
+                {"item": "es teh", "quantity": 3},
+            ],
+        )
+
+    def test_defaults_quantity_to_one(self):
+        self.assertEqual(
+            parse_order("saya pesan bakso"),
+            [{"item": "bakso", "quantity": 1}],
+        )
+
+    def test_combines_repeated_items(self):
+        self.assertEqual(
+            parse_order("dua bakso dan satu bakso"),
+            [{"item": "bakso", "quantity": 3}],
+        )
+
+    def test_unrecognized_words_do_not_create_an_order(self):
+        self.assertEqual(parse_order("selamat siang"), [])
+
+    def test_fuzzy_matching_handles_unlisted_spelling_errors(self):
+        self.assertEqual(
+            parse_order("ayam keprek dua nasi gorang"),
+            [
+                {"item": "ayam geprek", "quantity": 1},
+                {"item": "nasi goreng", "quantity": 2},
+            ],
+        )
+
+    def test_trailing_cancellation_does_not_consume_the_next_order_item(self):
+        self.assertEqual(
+            parse_order("nasi gorengnya ga jadi deh pesan kopi"),
+            [{"item": "kopi", "quantity": 1}],
+        )
+
+    def test_recovers_ayam_geprek_and_ignores_canceled_items(self):
+        transcript = (
+            "Halo aku mau ada nasi goreng I am good prick satu "
+            "Never mind the nasi goreng No nasi goreng est kopi "
+            "I am good prick Okay thank you"
+        )
+        self.assertEqual(
+            parse_order(transcript),
+            [
+                {"item": "ayam geprek", "quantity": 1},
+                {"item": "kopi", "quantity": 1},
+            ],
+        )
+
+    def test_recognizes_quantity_after_menu_item(self):
+        self.assertEqual(
+            parse_order("ayam geprek satu dan kopi satu"),
+            [
+                {"item": "ayam geprek", "quantity": 1},
+                {"item": "kopi", "quantity": 1},
+            ],
+        )
+
+    def test_recovers_full_browser_transcript_and_assigns_quantities_once(self):
+        self.assertEqual(
+            parse_order("aku mau nasi goreng ayam gumpur keprek sati ayam 5 ST2 kopi 1"),
+            [
+                {"item": "nasi goreng", "quantity": 1},
+                {"item": "ayam geprek", "quantity": 1},
+                {"item": "sate ayam", "quantity": 5},
+                {"item": "es teh", "quantity": 2},
+                {"item": "kopi", "quantity": 1},
+            ],
+        )
+
+    def test_recovers_latest_browser_transcript_and_honors_indonesian_cancellation(self):
+        self.assertEqual(
+            parse_order(
+                "gue mau satu nasi goreng, satu emge break 5 sati ayam "
+                "2 st satu kopi enggak usah nasi goreng nya deh"
+            ),
+            [
+                {"item": "ayam geprek", "quantity": 1},
+                {"item": "sate ayam", "quantity": 5},
+                {"item": "es teh", "quantity": 2},
+                {"item": "kopi", "quantity": 1},
+            ],
+        )
+
+    def test_recovers_latest_amg_and_sati_am_transcript(self):
+        self.assertEqual(
+            parse_order(
+                "gua mau satu AMG Prek nasi goreng 5 sati AM kopi ga jadi nasi goreng"
+            ),
+            [
+                {"item": "ayam geprek", "quantity": 1},
+                {"item": "sate ayam", "quantity": 5},
+                {"item": "kopi", "quantity": 1},
+            ],
+        )
+
+    def test_recovers_items_and_trailing_cancellation_from_current_transcript(self):
+        self.assertEqual(
+            parse_order(
+                "1 ayam keperek, 5 sati ayam, 1 kopi, nasi goreng, esti, "
+                "nasi gorengnya ga jadi"
+            ),
+            [
+                {"item": "ayam geprek", "quantity": 1},
+                {"item": "sate ayam", "quantity": 5},
+                {"item": "kopi", "quantity": 1},
+                {"item": "es teh", "quantity": 1},
+            ],
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
