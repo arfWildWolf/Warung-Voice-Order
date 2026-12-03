@@ -20,18 +20,23 @@ python -m pip install -r requirements.txt
 python -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
-Open `http://127.0.0.1:8000`, allow microphone access, and speak an order in Indonesian. Audio is sent continuously; the app refreshes its transcript about every 1.5 seconds and performs a final update when recording stops. The order list is a draft, not an automatic transaction.
+Open `http://127.0.0.1:8000`, allow microphone access, and speak an order in Indonesian. Audio streams in roughly 0.75-second PCM chunks. A latest-buffer-only worker transcribes a five-second live window; stale inferences are discarded when newer audio arrives. Silero VAD commits the current transcript after more than 0.6 seconds of silence, or when the window fills, then resets the active buffer. The final model still reprocesses the full clip when recording stops. The order list is a draft, not an automatic transaction.
 
-The menu parser handles common cancellation phrases, recognizes a limited set of observed Whisper renderings, and uses conservative spelling/consonant-similarity matching for additional menu-name errors. No finite matcher can cover every possible pronunciation or transcription error; review the transcript and confirm the draft with the customer, especially when the match is uncertain.
+The live pass uses the multilingual `base` Whisper model for responsive partial transcripts. When recording stops, a medium Indonesian model reprocesses the full clip. Both passes use Silero VAD, Indonesian decoding, menu-derived hotwords, and a menu-derived initial prompt. Model inference remains local.
 
-The default model is the multilingual `base` Whisper model. To select another faster-whisper model, set `ASR_MODEL` before starting the server, for example:
+The transcript snapper uses the exact menu list and fuzzy matching to discard unrecognized speech. The cart parser supports additions, exact-quantity updates, decrements, and cancellations. Review the cleaned transcript and confirm the draft with the customer.
+
+Set `ASR_LIVE_MODEL` and `ASR_FINAL_MODEL` before starting the server to select other faster-whisper-compatible models. For example:
 
 ```powershell
-$env:ASR_MODEL = "small"
+$env:ASR_LIVE_MODEL = "base"
+$env:ASR_FINAL_MODEL = "cahya/faster-whisper-medium-id"
 python -m uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
 The interface uses system fonts and does not request third-party web resources.
+
+Open **Evaluation telemetry** to enter a reference transcript. After a recording stops, the app calculates WER against the final raw ASR hypothesis and records latency from latest server chunk receipt through transcript rendering. Records are stored locally as JSONL at `%LOCALAPPDATA%\WarungVoiceOrder\asr_metrics.jsonl` by default. Use **Export JSONL** to download the records. Set `ASR_TELEMETRY_PATH` to choose another local path.
 
 ## Fetch evaluation audio through the dataset API
 

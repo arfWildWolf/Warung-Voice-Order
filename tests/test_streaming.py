@@ -1,29 +1,181 @@
+import sys
+import threading
+import time
 import unittest
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 import numpy as np
 from fastapi.testclient import TestClient
 
 import app
+from order_parser import MENU_ITEMS, ORDER_MODIFIERS
+
+
+class TranscriptionConfigTests(unittest.TestCase):
+    def test_live_model_loads_with_int8_compute(self):
+        whisper_model = Mock()
+        with patch("app._models", {}):
+            with patch.dict(
+                sys.modules,
+                {"faster_whisper": SimpleNamespace(WhisperModel=whisper_model)},
+            ):
+                model = app.load_model()
+
+        self.assertIs(model, whisper_model.return_value)
+        whisper_model.assert_called_once()
+        self.assertEqual(
+            whisper_model.call_args.kwargs["compute_type"],
+            "int8",
+        )
+
+    def test_uses_indonesian_vad_and_menu_derived_prompts(self):
+        model = Mock()
+        model.transcribe.return_value = ([SimpleNamespace(text="bakso")], None)
+        audio = np.zeros(16_000, dtype=np.float32)
+
+        with patch("app.load_model", return_value=model) as load_model:
+            text, _ = app.transcribe(audio)
+
+        self.assertEqual(text, "bakso")
+        load_model.assert_called_once_with(final=False)
+        options = model.transcribe.call_args.kwargs
+        self.assertEqual(options["language"], "id")
+        self.assertEqual(options["beam_size"], 1)
+        self.assertEqual(options["best_of"], 1)
+        self.assertTrue(options["vad_filter"])
+        self.assertFalse(options["condition_on_previous_text"])
+        self.assertTrue(options["without_timestamps"])
+        self.assertTrue(all(item in options["hotwords"] for item in MENU_ITEMS))
+        self.assertTrue(all(item in options["hotwords"] for item in ORDER_MODIFIERS))
+        self.assertTrue(all(item in options["initial_prompt"] for item in MENU_ITEMS))
 
 
 class StreamingEndpointTests(unittest.TestCase):
+    def test_menu_endpoint_uses_the_canonical_menu(self):
+        response = TestClient(app.app).get("/api/menu")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["items"], MENU_ITEMS)
+
     def test_updates_transcript_during_speech_and_finalizes_on_stop(self):
         client = TestClient(app.app)
         audio = np.zeros(24_000, dtype="<i2").tobytes()
-        with patch("app.transcribe", return_value=("dua bakso", 0.12)):
-            with client.websocket_connect("/ws/transcribe") as websocket:
-                websocket.send_bytes(audio)
-                partial = websocket.receive_json()
-                self.assertEqual(partial["type"], "partial")
-                self.assertEqual(partial["text"], "dua bakso")
-                self.assertEqual(partial["audio_seconds"], 1.5)
+        with patch("app.detect_speech_activity", return_value=(True, False)):
+            with patch(
+                "app.transcribe",
+                side_effect=[("dua bakso", 0.12), ("bakso 3 aja", 0.2)],
+            ) as transcribe:
+                with client.websocket_connect("/ws/transcribe") as websocket:
+                    websocket.send_bytes(audio)
+                    partial = websocket.receive_json()
+                    self.assertEqual(partial["type"], "partial")
+                    self.assertEqual(partial["text"], "2 bakso")
+                    self.assertEqual(partial["audio_seconds"], 1.5)
 
-                websocket.send_json({"type": "stop"})
-                final = websocket.receive_json()
-                self.assertEqual(final["type"], "final")
-                self.assertEqual(final["order"], [{"item": "bakso", "quantity": 2}])
-                self.assertGreaterEqual(final["update_latency_seconds"], 0)
+                    websocket.send_json({"type": "stop"})
+                    final = websocket.receive_json()
+                    self.assertEqual(final["type"], "final")
+                    self.assertEqual(final["text"], "bakso 3 aja")
+                    self.assertEqual(
+                        final["order"], [{"item": "bakso", "quantity": 3}]
+                    )
+                    self.assertGreaterEqual(final["update_latency_seconds"], 0)
+                    self.assertEqual(transcribe.call_count, 2)
+                    self.assertFalse(transcribe.call_args_list[0].args[1])
+                    self.assertTrue(transcribe.call_args_list[1].args[1])
+
+    def test_partial_updates_are_live_and_cart_actions_commit_once_after_pause(self):
+        client = TestClient(app.app)
+        audio = np.zeros(12_000, dtype="<i2").tobytes()
+        speech_states = [(True, False), (True, False), (True, True)]
+        transcripts = [
+            ("dua bakso", 0.1),
+            ("dua bakso", 0.1),
+            ("dua bakso", 0.1),
+            ("dua bakso", 0.2),
+        ]
+        with patch("app.detect_speech_activity", side_effect=speech_states):
+            with patch("app.transcribe", side_effect=transcripts) as transcribe:
+                with client.websocket_connect("/ws/transcribe") as websocket:
+                    for chunk_id in range(1, 4):
+                        websocket.send_json(
+                            {"type": "audio_chunk", "chunk_id": chunk_id}
+                        )
+                        websocket.send_bytes(audio)
+                        partial = websocket.receive_json()
+                        self.assertEqual(partial["type"], "partial")
+                        self.assertEqual(partial["chunk_id"], chunk_id)
+                        if chunk_id < 3:
+                            self.assertEqual(partial["order"], [])
+                        else:
+                            self.assertEqual(
+                                partial["order"],
+                                [{"item": "bakso", "quantity": 2}],
+                            )
+
+                    websocket.send_json({"type": "stop"})
+                    final = websocket.receive_json()
+                    self.assertEqual(
+                        final["order"], [{"item": "bakso", "quantity": 2}]
+                    )
+                    self.assertEqual(transcribe.call_count, 4)
+
+    def test_slow_inference_skips_stale_snapshots_and_caps_audio_at_five_seconds(self):
+        client = TestClient(app.app)
+        audio = np.zeros(12_000, dtype="<i2").tobytes()
+        inference_started = threading.Event()
+        release_inference = threading.Event()
+        input_sizes = []
+
+        def delayed_transcribe(samples, final=False):
+            input_sizes.append(samples.size)
+            if not final and len(input_sizes) == 1:
+                inference_started.set()
+                release_inference.wait(timeout=3)
+            return "dua bakso", 0.1
+
+        with patch("app.detect_speech_activity", return_value=(True, False)):
+            with patch("app.transcribe", side_effect=delayed_transcribe):
+                with client.websocket_connect("/ws/transcribe") as websocket:
+                    websocket.send_json({"type": "audio_chunk", "chunk_id": 1})
+                    websocket.send_bytes(audio)
+                    self.assertTrue(inference_started.wait(timeout=2))
+
+                    for chunk_id in range(2, 9):
+                        websocket.send_json(
+                            {"type": "audio_chunk", "chunk_id": chunk_id}
+                        )
+                        websocket.send_bytes(audio)
+                    time.sleep(0.1)
+                    release_inference.set()
+
+                    latest = websocket.receive_json()
+                    self.assertEqual(latest["type"], "partial")
+                    self.assertEqual(latest["chunk_id"], 8)
+                    self.assertEqual(
+                        latest["order"], [{"item": "bakso", "quantity": 2}]
+                    )
+
+                    websocket.send_json({"type": "stop"})
+                    websocket.receive_json()
+
+        self.assertEqual(input_sizes[:2], [12_000, app.LIVE_WINDOW_SAMPLES])
+        self.assertEqual(input_sizes[2], 8 * 12_000)
+
+    def test_asr_failure_reports_error_and_closes_session(self):
+        client = TestClient(app.app)
+        audio = np.zeros(24_000, dtype="<i2").tobytes()
+        with patch("app.detect_speech_activity", return_value=(True, False)):
+            with patch(
+                "app.transcribe", side_effect=RuntimeError("model unavailable")
+            ):
+                with patch("app.logger.exception"):
+                    with client.websocket_connect("/ws/transcribe") as websocket:
+                        websocket.send_bytes(audio)
+                        error = websocket.receive_json()
+
+        self.assertEqual(error["type"], "error")
+        self.assertEqual(error["message"], "model unavailable")
 
 
 if __name__ == "__main__":

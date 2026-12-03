@@ -54,6 +54,13 @@ button { font: inherit; }
 .clear-button { padding: 10px; border: 0; color: #69746b; background: transparent; cursor: pointer; }
 .clear-button:disabled { opacity: .4; cursor: default; }
 .message { min-height: 17px; margin: 13px 0 0; color: #818981; font-size: 11px; }
+.evaluation-panel { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 12px; color: #69746b; font-size: 11px; }
+.evaluation-panel summary { cursor: pointer; font-weight: 700; }
+.evaluation-panel label { display: block; margin: 12px 0 6px; }
+.evaluation-panel textarea { width: 100%; padding: 9px; border: 1px solid var(--line); border-radius: 8px; font: inherit; resize: vertical; }
+.evaluation-controls { display: flex; gap: 8px; }
+.evaluation-controls button { border: 1px solid var(--line); border-radius: 7px; cursor: pointer; }
+.evaluation-controls button:disabled { opacity: .5; cursor: default; }
 .order-panel { display: flex; flex-direction: column; }
 .draft-tag { color: #93732c; background: #fbf4df; font-size: 9px; letter-spacing: .08em; }
 .order-hint { margin: 16px 0 10px; color: #7a847b; font-size: 12px; line-height: 1.6; }

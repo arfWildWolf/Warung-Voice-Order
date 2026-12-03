@@ -1,6 +1,6 @@
 import unittest
 
-from order_parser import parse_order
+from order_parser import normalize_transcript, parse_order, snap_transcript
 
 
 class ParseOrderTests(unittest.TestCase):
@@ -27,6 +27,51 @@ class ParseOrderTests(unittest.TestCase):
 
     def test_unrecognized_words_do_not_create_an_order(self):
         self.assertEqual(parse_order("selamat siang"), [])
+        self.assertEqual(snap_transcript("selamat siang"), "")
+
+    def test_normalizes_joined_menu_words_enclitics_and_number_prefixes(self):
+        self.assertEqual(
+            normalize_transcript("Seporsi nasigorengnya, dua belas bakso"),
+            "1 nasigoreng 12 bakso",
+        )
+        self.assertEqual(
+            parse_order("seporsi nasigorengnya"),
+            [{"item": "nasi goreng", "quantity": 1}],
+        )
+
+    def test_cancellation_removes_the_item_from_the_cart(self):
+        for command in ("gajadi", "batal", "cancel"):
+            with self.subTest(command=command):
+                self.assertEqual(
+                    parse_order(f"dua nasi goreng, {command} nasi gorengnya"),
+                    [],
+                )
+
+    def test_decrement_and_exact_quantity_update_cart(self):
+        self.assertEqual(
+            parse_order("empat bakso, bakso kurang dua"),
+            [{"item": "bakso", "quantity": 2}],
+        )
+        self.assertEqual(
+            parse_order("dua nasi goreng, nasi goreng 3 aja"),
+            [{"item": "nasi goreng", "quantity": 3}],
+        )
+        self.assertEqual(
+            parse_order("dua nasi goreng, nasi goreng 3 doang"),
+            [{"item": "nasi goreng", "quantity": 3}],
+        )
+
+    def test_decrement_removes_item_when_quantity_reaches_zero(self):
+        self.assertEqual(
+            parse_order("bakso kurang satu"),
+            [],
+        )
+
+    def test_snapper_discards_chatter_but_keeps_menu_and_order_commands(self):
+        self.assertEqual(
+            snap_transcript("tolong nasi gorengnya tiga aja bungkus ya"),
+            "nasi goreng 3 aja bungkus ya",
+        )
 
     def test_fuzzy_matching_handles_unlisted_spelling_errors(self):
         self.assertEqual(
@@ -52,7 +97,7 @@ class ParseOrderTests(unittest.TestCase):
         self.assertEqual(
             parse_order(transcript),
             [
-                {"item": "ayam geprek", "quantity": 1},
+                {"item": "ayam geprek", "quantity": 2},
                 {"item": "kopi", "quantity": 1},
             ],
         )

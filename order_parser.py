@@ -1,5 +1,7 @@
 import re
-from difflib import SequenceMatcher
+from typing import NamedTuple
+
+from rapidfuzz import fuzz
 
 
 MENU_ITEMS = [
@@ -15,6 +17,16 @@ MENU_ITEMS = [
     "air mineral",
 ]
 
+ORDER_MODIFIERS = (
+    "gajadi",
+    "kurang",
+    "aja",
+    "doang",
+    "bungkus",
+    "makan sini",
+    "batal",
+    "cancel",
+)
 NUMBER_WORDS = {
     "satu": 1,
     "dua": 2,
@@ -26,6 +38,16 @@ NUMBER_WORDS = {
     "delapan": 8,
     "sembilan": 9,
     "sepuluh": 10,
+    "sebelas": 11,
+    "dua belas": 12,
+    "tiga belas": 13,
+    "empat belas": 14,
+    "lima belas": 15,
+    "enam belas": 16,
+    "tujuh belas": 17,
+    "delapan belas": 18,
+    "sembilan belas": 19,
+    "dua puluh": 20,
 }
 
 SPEECH_ALIASES = {
@@ -40,188 +62,340 @@ SPEECH_ALIASES = {
     "es teh": ("esti",),
 }
 
-FUZZY_STOP_WORDS = {
-    "aku",
-    "am",
-    "dan",
+_CANCELLATION_WORDS = {
+    "batal",
+    "cancel",
+    "canceled",
+    "cancelled",
+    "gajadi",
+    "jangan",
+    "no",
+    "not",
+}
+_CANCELLATION_PAIRS = {
+    ("ga", "jadi"),
+    ("gak", "jadi"),
+    ("enggak", "jadi"),
+    ("nggak", "jadi"),
+    ("tidak", "jadi"),
+    ("ga", "usah"),
+    ("gak", "usah"),
+    ("enggak", "usah"),
+    ("nggak", "usah"),
+    ("tidak", "usah"),
+    ("ga", "perlu"),
+    ("gak", "perlu"),
+    ("enggak", "perlu"),
+    ("nggak", "perlu"),
+    ("tidak", "perlu"),
+    ("never", "mind"),
+}
+_VALID_COMMAND_WORDS = _CANCELLATION_WORDS | {
+    "aja",
+    "batal",
+    "bungkus",
+    "cancel",
+    "canceled",
+    "cancelled",
     "deh",
+    "doang",
     "enggak",
     "ga",
     "gak",
-    "gue",
-    "gua",
-    "mau",
-    "nya",
-    "pesan",
-    "saya",
-    "satu",
-    "the",
+    "jadi",
+    "jangan",
+    "kurang",
+    "makan",
+    "mind",
+    "never",
+    "nggak",
+    "no",
+    "not",
+    "perlu",
+    "sini",
+    "usah",
+    "ya",
     "tidak",
-    *NUMBER_WORDS,
+}
+_CONNECTORS = {"dan"}
+_MENU_COMPACT = {
+    item: re.sub(r"[^a-z0-9]", "", item)
+    for item in MENU_ITEMS
+}
+_ALIAS_COMPACT = {
+    item: tuple(
+        re.sub(r"[^a-z0-9]", "", alias.casefold())
+        for alias in SPEECH_ALIASES.get(item, ())
+    )
+    for item in MENU_ITEMS
 }
 
 
-def _normalize(text: str) -> str:
-    return re.sub(r"[^a-z0-9 ]", " ", text.casefold()).strip()
+class MenuMention(NamedTuple):
+    start: int
+    end: int
+    item: str
+    score: float
+    inline_quantity: int | None = None
 
 
-def _consonants(text: str) -> str:
-    return re.sub(r"[aeiou]", "", text)
+def _strip_enclitic(token: str) -> str:
+    for suffix in ("nya", "dong", "deh", "ya"):
+        stem = token[: -len(suffix)]
+        if token.endswith(suffix) and len(stem) >= 3:
+            return stem
+    return token
 
 
-def _similarity(left: str, right: str) -> float:
-    return SequenceMatcher(None, left, right).ratio()
+def _normalize_tokens(text: str) -> list[str]:
+    raw_tokens = re.findall(r"[a-z0-9]+", text.casefold())
+    tokens = []
+    index = 0
+    while index < len(raw_tokens):
+        phrase = " ".join(raw_tokens[index : index + 2])
+        if phrase in NUMBER_WORDS:
+            tokens.append(str(NUMBER_WORDS[phrase]))
+            index += 2
+        else:
+            tokens.append(raw_tokens[index])
+            index += 1
+
+    normalized = []
+    for raw_token in tokens:
+        token = _strip_enclitic(raw_token)
+        if token == "seporsi":
+            normalized.append("1")
+        elif token in NUMBER_WORDS:
+            normalized.append(str(NUMBER_WORDS[token]))
+        elif token in {"se", "satu"}:
+            normalized.append("1")
+        elif token.startswith("se") and len(token) > 4:
+            remainder = token[2:]
+            compact = re.sub(r"[^a-z0-9]", "", remainder)
+            if max(
+                (fuzz.ratio(compact, target) for target in _MENU_COMPACT.values()),
+                default=0,
+            ) >= 80:
+                normalized.extend(("1", remainder))
+            else:
+                normalized.append(token)
+        else:
+            normalized.append(token)
+    return normalized
 
 
-def _fuzzy_mentions(text: str) -> list[tuple[int, int, str, int | None]]:
-    tokens = list(re.finditer(r"\b[a-z0-9]+\b", text))
-    exact_matches = []
-    patterns = [
-        (item, alias)
-        for item in MENU_ITEMS
-        for alias in (item, *SPEECH_ALIASES.get(item, ()))
-    ]
-    for item, alias in patterns:
-        pattern = re.compile(rf"\b{re.escape(alias)}(?:nya)?\b")
-        exact_matches.extend(
-            (match.start(), match.end(), item, None, 1.0)
-            for match in pattern.finditer(text)
-        )
-    exact_matches.extend(
-        (
-            match.start(),
-            match.end(),
-            "es teh",
-            int(match.group(1)) if match.group(1) else None,
-            1.0,
-        )
-        for match in re.finditer(r"\bst([1-9]\d?)?\b", text)
-    )
+def normalize_transcript(text: str) -> str:
+    """Lowercase text, remove punctuation, and normalize quantities and suffixes."""
+    return " ".join(_normalize_tokens(text))
 
-    candidates = list(exact_matches)
-    for window_size in (1, 2):
-        for index in range(len(tokens) - window_size + 1):
-            window = tokens[index : index + window_size]
-            words = [token.group() for token in window]
-            if any(word in FUZZY_STOP_WORDS or word.isdigit() for word in words):
-                continue
-            start, end = window[0].start(), window[-1].end()
+
+def _menu_mentions(tokens: list[str]) -> list[MenuMention]:
+    candidates = []
+    for start in range(len(tokens)):
+        inline = re.fullmatch(r"st([1-9]\d?)", tokens[start])
+        if inline:
+            candidates.append(
+                MenuMention(start, start + 1, "es teh", 100.0, int(inline.group(1)))
+            )
+        elif tokens[start] == "st":
+            candidates.append(MenuMention(start, start + 1, "es teh", 100.0))
+        for window_size in range(1, min(4, len(tokens) - start) + 1):
+            window = tokens[start : start + window_size]
             if any(
-                start < exact_end and end > exact_start
-                for exact_start, exact_end, *_ in exact_matches
+                token.isdigit() or token in _VALID_COMMAND_WORDS | _CONNECTORS
+                for token in window
             ):
                 continue
-
-            candidate = "".join(words)
-            candidate_consonants = _consonants(candidate)
-            if len(candidate_consonants) < 3:
-                continue
-
+            candidate = "".join(window)
             for item in MENU_ITEMS:
-                target = item.replace(" ", "")
-                target_consonants = _consonants(target)
-                spelling_score = _similarity(candidate, target)
-                sound_score = _similarity(candidate_consonants, target_consonants)
-                score = max(spelling_score, sound_score)
-                if spelling_score >= 0.84 or (
-                    len(target_consonants) >= 3 and sound_score >= 0.82
-                ):
-                    candidates.append((start, end, item, None, score))
+                targets = (_MENU_COMPACT[item], *_ALIAS_COMPACT[item])
+                score = max(
+                    (fuzz.ratio(candidate, target) for target in targets),
+                    default=0,
+                )
+                if len(candidate) < 4 and candidate not in targets:
+                    continue
+                if score >= 80:
+                    candidates.append(
+                        MenuMention(start, start + window_size, item, score)
+                    )
 
-    # Resolve overlapping alternatives by the strongest spelling or sound match.
-    candidates.sort(key=lambda match: (-match[4], match[1] - match[0], match[0]))
+    candidates.sort(
+        key=lambda match: (-match.score, -(match.end - match.start), match.start)
+    )
     selected = []
     for candidate in candidates:
-        start, end, _, _, _ = candidate
         if any(
-            start < selected_end and end > selected_start
-            for selected_start, selected_end, *_ in selected
+            candidate.start < existing.end and candidate.end > existing.start
+            for existing in selected
         ):
             continue
         selected.append(candidate)
+    return sorted(selected, key=lambda match: match.start)
+
+
+def snap_transcript(transcript: str) -> str:
+    """Keep only grounded menu names, quantities, and supported command words."""
+    tokens = _normalize_tokens(transcript)
+    mentions = _menu_mentions(tokens)
+    starts = {mention.start: mention for mention in mentions}
+    snapped = []
+    index = 0
+    while index < len(tokens):
+        mention = starts.get(index)
+        if mention is not None:
+            snapped.extend(mention.item.split())
+            if mention.inline_quantity is not None:
+                snapped.append(str(mention.inline_quantity))
+            index = mention.end
+            continue
+        token = tokens[index]
+        if token.isdigit() or token in _VALID_COMMAND_WORDS:
+            snapped.append(token)
+        index += 1
+    return " ".join(snapped)
+
+
+def _quantity_tokens(tokens: list[str]) -> list[tuple[int, int]]:
     return [
-        (start, end, item, quantity)
-        for start, end, item, quantity, _ in sorted(selected, key=lambda match: match[0])
+        (index, int(token))
+        for index, token in enumerate(tokens)
+        if token.isdigit()
     ]
 
 
-def _has_menu_mention(text: str) -> bool:
-    return bool(_fuzzy_mentions(text))
+def _has_cancellation(tokens: list[str]) -> bool:
+    for index, token in enumerate(tokens):
+        if token in _CANCELLATION_WORDS:
+            return True
+        if index + 1 < len(tokens) and (token, tokens[index + 1]) in _CANCELLATION_PAIRS:
+            return True
+    return False
 
 
-def _is_canceled(text: str, start: int, end: int) -> bool:
-    context = text[max(0, start - 60) : start]
-    canceled_before = bool(
-        re.search(r"\b(?:no|not|cancel|canceled|cancelled|batal|jangan)\s+(?:(?:the|itu|yang)\s+)?$", context)
-        or re.search(r"\bnever\s+mind(?:\s+the)?\s+$", context)
-        or re.search(r"\b(?:nggak|enggak|gak|ga|tidak)\s+(?:jadi|usah?|perlu)\s+$", context)
+def _prefix_cancels_item(tokens: list[str], has_previous_item: bool) -> bool:
+    if not _has_cancellation(tokens):
+        return False
+    if not has_previous_item:
+        return True
+    cancellation_index = next(
+        (
+            index
+            for index, token in enumerate(tokens)
+            if token in _CANCELLATION_WORDS
+            or (
+                index + 1 < len(tokens)
+                and (token, tokens[index + 1]) in _CANCELLATION_PAIRS
+            )
+        ),
+        len(tokens),
     )
-    following_context = text[end : end + 60]
-    trailing_cancel = re.match(
-        r"\s+(?:nggak|enggak|gak|ga|tidak)\s+(?:jadi|usah?|perlu)\b"
-        r"|\s+(?:batal|cancel(?:led)?|jangan)\b",
-        following_context,
+    return not any(
+        token in {"deh", "dong", "ya", "aja"}
+        for token in tokens[cancellation_index + 1 :]
     )
-    trailing_text = (
-        following_context[trailing_cancel.end() :] if trailing_cancel else ""
-    )
-    closed_cancel = bool(re.match(r"\s*(?:deh|aja|saja|ya|dong)\b", trailing_text))
-    canceled_after = bool(
-        trailing_cancel
-        and (closed_cancel or not _has_menu_mention(trailing_text))
-    )
-    return canceled_before or canceled_after
+
+
+def _trailing_cancels_item(tokens: list[str], has_next_item: bool) -> bool:
+    if not _has_cancellation(tokens):
+        return False
+    if not has_next_item:
+        return True
+    return any(token in {"deh", "dong", "ya"} for token in tokens)
 
 
 def parse_order(transcript: str) -> list[dict[str, int | str]]:
-    """Extract menu items, recover a common ASR rendering, and honor cancellations."""
-    normalized = _normalize(transcript)
-    mentions = _fuzzy_mentions(normalized)
+    """Snap menu mentions and apply deterministic quantity and cancellation intents."""
+    tokens = _normalize_tokens(transcript)
+    mentions = _menu_mentions(tokens)
+    quantities = _quantity_tokens(tokens)
+    assigned_quantities: dict[int, tuple[int, int]] = {}
 
-    number_pattern = r"\d+|" + "|".join(NUMBER_WORDS)
-    quantity_tokens = list(
-        re.finditer(rf"\b({number_pattern})\b", normalized)
-    )
-    assigned_quantities: dict[int, int] = {}
-    for quantity_match in quantity_tokens:
-        following_mentions = []
-        preceding_mentions = []
-        for mention_index, (start, end, _, inline_quantity) in enumerate(mentions):
-            if inline_quantity is not None:
-                continue
-            if quantity_match.end() <= start:
-                gap_text = normalized[quantity_match.end() : start]
-                gap_words = gap_text.split()
-                if not gap_words or gap_words == ["porsi"]:
-                    following_mentions.append((len(gap_text), mention_index))
-            elif end <= quantity_match.start():
-                gap_text = normalized[end : quantity_match.start()]
-                gap_words = gap_text.split()
-                if not gap_words or gap_words == ["dan"]:
-                    preceding_mentions.append((len(gap_text), mention_index))
-        candidates = following_mentions or preceding_mentions
-        nearest_mention = min(candidates)[1] if candidates else None
-        if nearest_mention is not None:
-            value = quantity_match.group(1)
-            assigned_quantities[nearest_mention] = (
-                int(value) if value.isdigit() else NUMBER_WORDS[value]
-            )
-
-    found: dict[str, tuple[int, int]] = {}
-    for mention_index, (start, end, item, inline_quantity) in enumerate(mentions):
-        if _is_canceled(normalized, start, end):
-            found.pop(item, None)
-            continue
-        explicit_total, implicit_count = found.get(item, (0, 0))
-        if inline_quantity is not None:
-            explicit_total += inline_quantity
-        elif mention_index in assigned_quantities:
-            explicit_total += assigned_quantities[mention_index]
+    for quantity_position, quantity in quantities:
+        previous = [
+            index
+            for index, mention in enumerate(mentions)
+            if mention.end <= quantity_position
+        ]
+        following = [
+            index
+            for index, mention in enumerate(mentions)
+            if mention.start > quantity_position
+        ]
+        previous_index = previous[-1] if previous else None
+        following_index = following[0] if following else None
+        if previous_index is None:
+            owner = following_index
+        elif following_index is None:
+            owner = previous_index
         else:
-            implicit_count += 1
-        found[item] = (explicit_total, implicit_count)
+            previous_end = mentions[previous_index].end
+            connector_before = any(
+                token in _CONNECTORS
+                for token in tokens[previous_end:quantity_position]
+            )
+            following_start = mentions[following_index].start
+            connector_after = any(
+                token in _CONNECTORS
+                for token in tokens[quantity_position + 1 : following_start]
+            )
+            owner = (
+                previous_index
+                if mentions[following_index].inline_quantity is not None
+                or (connector_after and not connector_before)
+                else following_index
+            )
+        if owner is not None and mentions[owner].inline_quantity is None:
+            assigned_quantities[owner] = (quantity_position, quantity)
+
+    cart: dict[str, int] = {}
+    for index, mention in enumerate(mentions):
+        previous_end = mentions[index - 1].end if index else 0
+        next_start = (
+            mentions[index + 1].start
+            if index + 1 < len(mentions)
+            else len(tokens)
+        )
+        left = tokens[previous_end : mention.start]
+        right = tokens[mention.end : next_start]
+        has_next_item = index + 1 < len(mentions)
+        if _prefix_cancels_item(left, index > 0) or _trailing_cancels_item(
+            right, has_next_item
+        ):
+            cart.pop(mention.item, None)
+            continue
+
+        quantity_position, quantity = (
+            (None, mention.inline_quantity)
+            if mention.inline_quantity is not None
+            else assigned_quantities.get(index, (None, 1))
+        )
+        if quantity_position is None:
+            quantity_position = mention.end
+        if quantity is None:
+            quantity = 1
+
+        after_item = quantity_position >= mention.end
+        quantity_context = right if after_item else left
+        relative_quantity_position = (
+            quantity_position - mention.end if after_item else len(left)
+        )
+        before_quantity = quantity_context[:relative_quantity_position]
+        after_quantity = quantity_context[relative_quantity_position + 1 :]
+
+        if after_item and "kurang" in before_quantity:
+            remaining = cart.get(mention.item, 0) - quantity
+            if remaining > 0:
+                cart[mention.item] = remaining
+            else:
+                cart.pop(mention.item, None)
+        elif any(token in {"aja", "doang"} for token in after_quantity):
+            cart[mention.item] = quantity
+        else:
+            cart[mention.item] = cart.get(mention.item, 0) + quantity
 
     return [
-        {"item": item, "quantity": explicit_total or implicit_count}
-        for item, (explicit_total, implicit_count) in found.items()
+        {"item": item, "quantity": quantity}
+        for item, quantity in cart.items()
+        if quantity > 0
     ]
