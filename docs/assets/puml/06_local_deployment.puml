@@ -1,0 +1,42 @@
+@startuml
+title Local Deployment and Speech-Recognition Data Boundary
+left to right direction
+
+actor Vendor
+node "Same workstation" as Local {
+  node "Browser (localhost)" as Browser {
+    artifact "Microphone capture" as Mic
+    artifact "AudioWorklet + UI" as UI
+  }
+
+  node "Python process (127.0.0.1:8000)" as Server {
+    artifact "FastAPI HTTP / WebSocket" as API
+    artifact "Silero VAD" as VAD
+    artifact "faster-whisper inference" as Whisper
+    artifact "RapidFuzz + cart parser" as Parser
+  }
+
+  folder "Local model cache" as Cache
+  database "LocalAppData JSONL telemetry" as Metrics
+  folder "Optional local FLEURS evaluation data" as EvalData
+}
+
+cloud "Public model / dataset hosting\nbootstrap only" as Hosting
+
+Vendor --> Mic
+Mic --> UI : PCM stays on device
+UI --> API : localhost WebSocket
+API --> VAD
+VAD --> Whisper : speech windows
+Whisper --> Parser : local hypotheses
+Parser --> UI : grounded phrases + cart
+API --> Metrics : WER + measured latency
+Hosting --> Cache : first-run model download
+Hosting --> EvalData : optional dataset fetch
+
+note bottom of Server
+No remote speech-recognition endpoint is called.
+After model bootstrap, live recognition and order parsing
+execute locally. Dataset fetch is optional evaluation only.
+end note
+@enduml

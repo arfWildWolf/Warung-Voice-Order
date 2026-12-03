@@ -1,0 +1,48 @@
+@startuml
+title Classes, Modules, and Dependency Direction
+allowmixing
+skinparam packageStyle rectangle
+skinparam classAttributeIconSize 0
+
+package "app.py" {
+  class EvaluationPayload {
+    +session_id: str
+    +reference: str
+    +hypothesis: str
+    +chunk_latencies_seconds: list[float]
+  }
+  component "FastAPI routes and functions\nload_model / transcribe\nVAD / HTTP routes / transcribe_stream" as FastAPIApplication
+}
+
+package "order_parser.py" {
+  class MenuMention <<NamedTuple>> {
+    +start: int
+    +end: int
+    +item: str
+    +score: float
+    +inline_quantity: int?
+  }
+  component "Module functions\nnormalize / snap / segment / parse\nRapidFuzz mention and quantity helpers" as MenuGrounding
+}
+
+package "asr_telemetry.py" {
+  component "Module functions\ntelemetry_path / record_evaluation" as Telemetry
+}
+
+package "Browser: static/app.js" {
+  component "Browser functions\nloadMenu / renderOrder / renderTranscriptBubbles\ncapture / WebSocket / telemetry handlers" as BrowserUI
+}
+
+package "Browser: static/pcm-worklet.js" {
+  class PcmCaptureProcessor {
+    +constructor()
+    +process(inputs)
+  }
+}
+
+FastAPIApplication ..> MenuGrounding : snap / segment / parse
+FastAPIApplication ..> Telemetry : record / export
+BrowserUI ..> PcmCaptureProcessor : receives PCM blocks
+BrowserUI ..> FastAPIApplication : HTTP + WebSocket JSON
+EvaluationPayload ..> Telemetry : validated request data
+@enduml

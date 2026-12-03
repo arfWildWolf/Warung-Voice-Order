@@ -1,0 +1,51 @@
+@startuml
+title System Context and Component Architecture
+left to right direction
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+
+actor "Warung vendor" as Vendor
+
+node "Local workstation" as Workstation {
+  package "Browser UI" {
+    component "Microphone" as Mic
+    component "AudioWorklet\nPCM capture" as Capture
+    component "Live transcript\nbubbles and order draft" as UI
+    component "Evaluation\ncontrols" as EvalUI
+  }
+
+  package "Local Python service" {
+    component "FastAPI\nHTTP + WebSocket" as API
+    component "Bounded audio ring\n+ latest-only worker" as Ring
+    component "Silero VAD" as VAD
+    component "faster-whisper\nlive + final models" as Whisper
+    component "Lexical grounder\nRapidFuzz + normalizer" as Grounder
+    component "Cart state parser\nADD / SET / DECREMENT / REMOVE" as Cart
+    component "Evaluation telemetry\nWER + chunk latency" as Telemetry
+  }
+
+  folder "Local model cache" as Models
+  database "Local JSONL metrics" as Metrics
+}
+
+Vendor --> Mic : speaks
+Mic --> Capture : audio frames
+Capture --> API : PCM WebSocket chunks
+API --> Ring
+Ring --> VAD : latest <= 5 s window
+VAD --> Whisper : speech / pause decision
+Whisper --> Grounder : Indonesian hypothesis
+Grounder --> Cart : canonical menu phrases
+Cart --> API : committed order
+API --> UI : partial, bubbles, cart JSON
+UI --> Vendor : live feedback
+EvalUI --> API : reference + metrics
+API --> Telemetry
+Telemetry --> Metrics : append JSONL
+Whisper --> Models : load cached weights
+
+note bottom of Workstation
+Audio inference and cart processing run on this workstation.
+No live speech-recognition API is called.
+end note
+@enduml

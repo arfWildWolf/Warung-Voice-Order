@@ -42,6 +42,21 @@ button { font: inherit; }
 .status-pill.error { color: #aa392c; background: #fff0ed; }
 .status-pill.error > span { background: #d64d3d; }
 .transcript { min-height: 155px; margin: 23px 0 17px; padding: 18px; border: 1px solid #edf0eb; border-radius: 12px; color: #35443a; font-size: 16px; line-height: 1.75; background: #fbfcfa; white-space: pre-wrap; }
+.transcript-bubbles { display: flex; align-content: flex-start; align-items: flex-start; flex-wrap: wrap; gap: 8px; white-space: normal; }
+.transcript-bubble { display: inline-flex; max-width: 100%; flex-direction: column; gap: 2px; padding: 8px 11px; border: 1px solid #edf0eb; border-radius: 10px; color: #38463b; background: #fff; font-size: 13px; line-height: 1.4; }
+.transcript-intent { color: #879087; font-size: 9px; font-weight: 700; letter-spacing: .07em; }
+.intent-add { border-color: #dce8dd; background: #f5faf4; }
+.intent-add .transcript-intent { color: var(--green); }
+.intent-remove_all { border-color: #f0d9d4; color: #9c4b40; background: #fff6f3; }
+.intent-remove_all .transcript-phrase { text-decoration: line-through; }
+.intent-remove_all .transcript-intent { color: #b34d3e; }
+.intent-set_exact { border-color: #dce5f2; color: #3e5f87; background: #f4f7fc; }
+.intent-set_exact .transcript-intent { color: #5478a3; }
+.intent-decrement { border-color: #efe3c9; color: #85652d; background: #fffaf0; }
+.intent-decrement .transcript-intent { color: #a27b32; }
+.transcript-partial { border-style: dashed; color: #65716a; background: #f5f6f3; }
+.transcript-partial .transcript-intent { color: #8a928b; }
+.transcript-placeholder { align-self: center; margin: auto 0; color: #909890; font-size: 13px; }
 .metrics { display: flex; gap: 27px; padding: 16px 0 18px; border-top: 1px solid var(--line); }
 .metrics > div { display: flex; flex-direction: column; gap: 5px; }
 .metric-label { color: #899189; font-size: 10px; }

@@ -1,0 +1,28 @@
+@startuml
+title Session and Order Item State Machines
+
+state "Session lifecycle" as Session {
+  [*] --> Idle
+  Idle --> Listening : Start capture
+  Listening --> Flushing : VAD pause > 0.6 s
+  Listening --> Flushing : Ring reaches 5 s
+  Listening --> Flushing : Stop requested
+  Flushing --> Committed : Snap + parse command
+  Committed --> Listening : More audio remains
+  Committed --> Idle : Final full-clip pass sent
+}
+
+state "Order item transitions" as OrderItem {
+  [*] --> Added : ADD item, default quantity 1
+  Added --> Added : ADD more quantity
+  Added --> SetExact : quantity + aja / doang
+  Added --> Decremented : kurang + quantity
+  SetExact --> SetExact : overwrite quantity
+  Decremented --> Decremented : subtract quantity
+  Decremented --> Cancelled : remaining quantity <= 0
+  Added --> Cancelled : gajadi / batal / cancel + item
+  SetExact --> Cancelled : gajadi / batal / cancel + item
+  Decremented --> Cancelled : gajadi / batal / cancel + item
+  Cancelled --> Added : item ordered again
+}
+@enduml

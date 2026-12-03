@@ -1,0 +1,57 @@
+@startuml
+title Audio, Grounding, and Cart Activity Flow
+
+start
+:Capture microphone frames;
+:Accumulate about 0.75 s;
+:Send chunk id and int16 PCM;
+:Append to full-session audio;
+:Append to active live ring;
+note right
+Ring capacity is five seconds.
+The worker keeps no stale inference queue.
+end note
+
+if (Inference worker busy?) then (yes)
+  :Keep only newest ring state;
+else (no)
+  :Snapshot latest ring;
+  :Run Silero VAD;
+  if (Speech present?) then (yes)
+    :Run local faster-whisper;
+    :language=id, int8, beam_size=1;
+    :condition_on_previous_text=False;
+    :vad_filter=True, without_timestamps=True;
+    :Normalize case, punctuation, quantities,\nand Indonesian enclitics;
+    :Search 1-4 token windows with RapidFuzz;
+    if (Best menu score >= 80?) then (yes)
+      :Emit canonical menu item;
+    else (no)
+      :Discard ungrounded chatter;
+    endif
+    if (Pause > 0.6 s or ring reaches 5 s?) then (yes)
+      :Commit phrase segments;
+      :Reset active ring;
+      :Route command intent;
+      if (Cancellation?) then (REMOVE_ALL);
+      elseif (kurang + quantity?) then (DECREMENT);
+      elseif (quantity + aja / doang?) then (SET_EXACT);
+      else (ADD);
+      endif
+      :Render locked bubbles and cart;
+    else (no)
+      :Render partial bubble only;
+    endif
+  else (no)
+    :Flush/reset silence-only ring;
+  endif
+endif
+
+if (User stops recording?) then (yes)
+  :Transcribe full recorded clip with final model;
+  :Snap, segment, parse, and render final result;
+else (no)
+  :Continue receiving audio;
+endif
+stop
+@enduml

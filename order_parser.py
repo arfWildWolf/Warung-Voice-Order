@@ -265,12 +265,16 @@ def _quantity_tokens(tokens: list[str]) -> list[tuple[int, int]]:
 
 
 def _has_cancellation(tokens: list[str]) -> bool:
+    return _cancellation_start(tokens) is not None
+
+
+def _cancellation_start(tokens: list[str]) -> int | None:
     for index, token in enumerate(tokens):
         if token in _CANCELLATION_WORDS:
-            return True
+            return index
         if index + 1 < len(tokens) and (token, tokens[index + 1]) in _CANCELLATION_PAIRS:
-            return True
-    return False
+            return index
+    return None
 
 
 def _prefix_cancels_item(tokens: list[str], has_previous_item: bool) -> bool:
@@ -304,10 +308,9 @@ def _trailing_cancels_item(tokens: list[str], has_next_item: bool) -> bool:
     return any(token in {"deh", "dong", "ya"} for token in tokens)
 
 
-def parse_order(transcript: str) -> list[dict[str, int | str]]:
-    """Snap menu mentions and apply deterministic quantity and cancellation intents."""
-    tokens = _normalize_tokens(transcript)
-    mentions = _menu_mentions(tokens)
+def _assign_quantities(
+    tokens: list[str], mentions: list[MenuMention]
+) -> dict[int, tuple[int, int]]:
     quantities = _quantity_tokens(tokens)
     assigned_quantities: dict[int, tuple[int, int]] = {}
 
@@ -339,14 +342,107 @@ def parse_order(transcript: str) -> list[dict[str, int | str]]:
                 token in _CONNECTORS
                 for token in tokens[quantity_position + 1 : following_start]
             )
-            owner = (
-                previous_index
-                if mentions[following_index].inline_quantity is not None
-                or (connector_after and not connector_before)
-                else following_index
+            decrement_follows = "kurang" in tokens[previous_end:quantity_position]
+            exact_quantity_follows = any(
+                token in {"aja", "doang"}
+                for token in tokens[quantity_position + 1 : following_start]
             )
+            prefer_previous = (
+                decrement_follows
+                or exact_quantity_follows
+                or mentions[following_index].inline_quantity is not None
+                or (connector_after and not connector_before)
+            )
+            owner = previous_index if prefer_previous else following_index
         if owner is not None and mentions[owner].inline_quantity is None:
             assigned_quantities[owner] = (quantity_position, quantity)
+    return assigned_quantities
+
+
+def transcript_segments(transcript: str) -> list[dict[str, str]]:
+    """Return menu-centered command phrases with their cart intent."""
+    segments = []
+    for clause in re.split(r"[;,]+", transcript):
+        segments.extend(_transcript_clause_segments(clause))
+    return segments
+
+
+def _transcript_clause_segments(transcript: str) -> list[dict[str, str]]:
+    tokens = _normalize_tokens(transcript)
+    mentions = _menu_mentions(tokens)
+    assigned_quantities = _assign_quantities(tokens, mentions)
+    segments = []
+
+    for index, mention in enumerate(mentions):
+        previous_end = mentions[index - 1].end if index else 0
+        next_start = (
+            mentions[index + 1].start
+            if index + 1 < len(mentions)
+            else len(tokens)
+        )
+        left = tokens[previous_end : mention.start]
+        right = tokens[mention.end : next_start]
+        prefix_cancel = _prefix_cancels_item(left, index > 0)
+        trailing_cancel = _trailing_cancels_item(
+            right, index + 1 < len(mentions)
+        )
+        prefix_cancel_start = _cancellation_start(left)
+        trailing_cancel_start = _cancellation_start(right)
+        assigned_quantity = assigned_quantities.get(index)
+        phrase_tokens = []
+
+        if prefix_cancel and prefix_cancel_start is not None:
+            phrase_tokens.extend(left[prefix_cancel_start:])
+        if assigned_quantity is not None and assigned_quantity[0] < mention.start:
+            phrase_tokens.append(str(assigned_quantity[1]))
+        phrase_tokens.extend(mention.item.split())
+
+        if mention.inline_quantity is not None:
+            phrase_tokens.append(str(mention.inline_quantity))
+        else:
+            for offset, token in enumerate(right):
+                position = mention.end + offset
+                if (
+                    not trailing_cancel
+                    and trailing_cancel_start is not None
+                    and offset >= trailing_cancel_start
+                ):
+                    break
+                if assigned_quantity is not None and position == assigned_quantity[0]:
+                    phrase_tokens.append(token)
+                elif token in _VALID_COMMAND_WORDS and (
+                    token not in _CANCELLATION_WORDS or trailing_cancel
+                ):
+                    phrase_tokens.append(token)
+
+        if prefix_cancel or trailing_cancel:
+            intent = "remove_all"
+        else:
+            quantity_position, _ = assigned_quantity or (mention.end, 1)
+            after_item = quantity_position >= mention.end
+            quantity_context = right if after_item else left
+            relative_quantity_position = (
+                quantity_position - mention.end if after_item else len(left)
+            )
+            before_quantity = quantity_context[:relative_quantity_position]
+            after_quantity = quantity_context[relative_quantity_position + 1 :]
+            if after_item and "kurang" in before_quantity:
+                intent = "decrement"
+            elif any(token in {"aja", "doang"} for token in after_quantity):
+                intent = "set_exact"
+            else:
+                intent = "add"
+
+        segments.append({"text": " ".join(phrase_tokens), "intent": intent})
+
+    return segments
+
+
+def parse_order(transcript: str) -> list[dict[str, int | str]]:
+    """Snap menu mentions and apply deterministic quantity and cancellation intents."""
+    tokens = _normalize_tokens(transcript)
+    mentions = _menu_mentions(tokens)
+    assigned_quantities = _assign_quantities(tokens, mentions)
 
     cart: dict[str, int] = {}
     for index, mention in enumerate(mentions):

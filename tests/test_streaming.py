@@ -70,12 +70,19 @@ class StreamingEndpointTests(unittest.TestCase):
                     partial = websocket.receive_json()
                     self.assertEqual(partial["type"], "partial")
                     self.assertEqual(partial["text"], "2 bakso")
+                    self.assertEqual(partial["segments"], [])
+                    self.assertEqual(partial["partial"], "2 bakso")
                     self.assertEqual(partial["audio_seconds"], 1.5)
 
                     websocket.send_json({"type": "stop"})
                     final = websocket.receive_json()
                     self.assertEqual(final["type"], "final")
                     self.assertEqual(final["text"], "bakso 3 aja")
+                    self.assertEqual(
+                        final["segments"],
+                        [{"text": "bakso 3 aja", "intent": "set_exact"}],
+                    )
+                    self.assertEqual(final["partial"], "")
                     self.assertEqual(
                         final["order"], [{"item": "bakso", "quantity": 3}]
                     )
@@ -108,6 +115,10 @@ class StreamingEndpointTests(unittest.TestCase):
                         if chunk_id < 3:
                             self.assertEqual(partial["order"], [])
                         else:
+                            self.assertEqual(
+                                partial["segments"],
+                                [{"text": "2 bakso", "intent": "add"}],
+                            )
                             self.assertEqual(
                                 partial["order"],
                                 [{"item": "bakso", "quantity": 2}],

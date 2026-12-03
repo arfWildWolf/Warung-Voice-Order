@@ -1,0 +1,55 @@
+@startuml
+title Real-Time Streaming, Commit, and Final Refinement
+autonumber
+
+actor Vendor
+participant "Browser microphone" as Mic
+participant "AudioWorklet" as Worklet
+participant "Frontend UI" as UI
+participant "FastAPI WebSocket" as WS
+participant "Bounded ring + worker" as Worker
+participant "Silero VAD" as VAD
+participant "Local Whisper" as ASR
+participant "Menu snapper" as Snap
+participant "Cart parser" as Cart
+
+Vendor -> Mic : Speak Indonesian order
+Mic -> Worklet : PCM frames
+loop While recording (about 0.75 s chunks)
+  Worklet -> UI : Float32 audio block
+  UI -> WS : chunk id + int16 PCM
+  WS -> Worker : append, cap ring at 5 s
+  Worker -> VAD : latest ring snapshot
+  alt Speech active
+    VAD --> Worker : speech, no pause
+    Worker -> ASR : local base, int8, beam 1
+    ASR --> Worker : partial hypothesis
+    Worker -> Snap : normalize + RapidFuzz snap
+    Snap --> Worker : committed phrases + active text
+    Worker --> UI : partial bubble + latest cart
+    UI --> Vendor : render partial bubble
+  else Pause > 0.6 s or window full
+    VAD --> Worker : pause / commit boundary
+    Worker -> ASR : transcribe latest snapshot
+    ASR --> Worker : hypothesis
+    Worker -> Snap : normalize + snap menu phrases
+    Snap --> Cart : committed command segments
+    Cart --> Worker : deterministic cart JSON
+    Worker --> UI : locked bubbles + cart
+    UI --> Vendor : render committed order
+  end
+end
+
+Vendor -> UI : Stop recording
+UI -> Worklet : flush pending frames
+Worklet --> UI : flushed
+UI -> WS : final PCM chunk + stop
+WS -> Worker : finalize full recorded clip
+Worker -> ASR : local medium Indonesian model
+ASR --> Worker : refined final transcript
+Worker -> Snap : snap and segment final transcript
+Snap -> Cart : final order commands
+Cart --> Worker : final cart JSON
+Worker --> UI : final bubbles + transcript + cart
+UI --> Vendor : final review
+@enduml

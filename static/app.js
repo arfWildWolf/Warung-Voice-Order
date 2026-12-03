@@ -67,6 +67,54 @@ function renderOrder(items) {
   }
 }
 
+function renderTranscriptBubbles(segments, partial = "", isFinal = false) {
+  const intentLabels = {
+    add: "ADD",
+    remove_all: "REMOVE ALL",
+    set_exact: "SET EXACT",
+    decrement: "DECREMENT",
+  };
+  transcriptElement.replaceChildren();
+
+  for (const segment of segments) {
+    const intent = Object.hasOwn(intentLabels, segment.intent)
+      ? segment.intent
+      : "add";
+    const bubble = document.createElement("span");
+    bubble.className = `transcript-bubble intent-${intent}`;
+    const label = document.createElement("span");
+    label.className = "transcript-intent";
+    label.textContent = intentLabels[intent];
+    const phrase = document.createElement("span");
+    phrase.className = "transcript-phrase";
+    phrase.textContent = segment.text;
+    bubble.append(label, phrase);
+    transcriptElement.append(bubble);
+  }
+
+  if (partial) {
+    const bubble = document.createElement("span");
+    bubble.className = "transcript-bubble transcript-partial";
+    const label = document.createElement("span");
+    label.className = "transcript-intent";
+    label.textContent = "LISTENING / PARTIAL";
+    const phrase = document.createElement("span");
+    phrase.className = "transcript-phrase";
+    phrase.textContent = partial;
+    bubble.append(label, phrase);
+    transcriptElement.append(bubble);
+  }
+
+  if (transcriptElement.childElementCount === 0) {
+    const placeholder = document.createElement("span");
+    placeholder.className = "transcript-placeholder";
+    placeholder.textContent = isFinal
+      ? "No menu items recognized."
+      : "Your order phrases will appear here as you speak.";
+    transcriptElement.append(placeholder);
+  }
+}
+
 function transmitQueuedSamples() {
   if (!socket || socket.readyState !== WebSocket.OPEN || queuedLength === 0) return;
   const merged = new Float32Array(queuedLength);
@@ -154,10 +202,11 @@ async function startRecording() {
         setStatus("Error", "error");
         return;
       }
-      if (result.text || result.type === "final") {
-        transcriptElement.textContent = result.text || "No menu items recognized.";
-        transcriptElement.classList.remove("placeholder");
-      }
+      renderTranscriptBubbles(
+        result.segments || [],
+        result.partial || "",
+        result.type === "final",
+      );
       audioTimeElement.textContent = `${result.audio_seconds.toFixed(1)} s`;
       renderOrder(result.order);
       if (result.type === "final") {
@@ -330,7 +379,7 @@ exportMetricsButton.addEventListener("click", async () => {
 });
 
 clearButton.addEventListener("click", () => {
-  transcriptElement.textContent = "Your Indonesian transcript will appear here as you speak.";
+  renderTranscriptBubbles([], "");
   renderOrder([]);
   audioTimeElement.textContent = "0.0 s";
   latencyElement.textContent = "—";

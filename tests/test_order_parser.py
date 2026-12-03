@@ -1,6 +1,11 @@
 import unittest
 
-from order_parser import normalize_transcript, parse_order, snap_transcript
+from order_parser import (
+    normalize_transcript,
+    parse_order,
+    snap_transcript,
+    transcript_segments,
+)
 
 
 class ParseOrderTests(unittest.TestCase):
@@ -109,6 +114,27 @@ class ParseOrderTests(unittest.TestCase):
                 {"item": "ayam geprek", "quantity": 1},
                 {"item": "kopi", "quantity": 1},
             ],
+        )
+
+    def test_segments_group_menu_items_with_command_tokens_and_intents(self):
+        self.assertEqual(
+            transcript_segments(
+                "mie goreng 3 aja gajadi nasi goreng, "
+                "soto ayam, es teh 2, bakso kurang 1"
+            ),
+            [
+                {"text": "mie goreng 3 aja", "intent": "set_exact"},
+                {"text": "gajadi nasi goreng", "intent": "remove_all"},
+                {"text": "soto ayam", "intent": "add"},
+                {"text": "es teh 2", "intent": "add"},
+                {"text": "bakso kurang 1", "intent": "decrement"},
+            ],
+        )
+
+    def test_exact_quantity_belongs_to_previous_item_before_next_cancellation(self):
+        self.assertEqual(
+            parse_order("mie goreng 3 aja gajadi ayam geprek"),
+            [{"item": "mie goreng", "quantity": 3}],
         )
 
     def test_recovers_full_browser_transcript_and_assigns_quantities_once(self):

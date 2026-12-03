@@ -18,7 +18,13 @@ try:
 except ImportError:
     WebSocketDisconnected = WebSocketDisconnect
 
-from order_parser import MENU_ITEMS, ORDER_MODIFIERS, parse_order, snap_transcript
+from order_parser import (
+    MENU_ITEMS,
+    ORDER_MODIFIERS,
+    parse_order,
+    snap_transcript,
+    transcript_segments,
+)
 
 
 logging.basicConfig(level=logging.INFO)
@@ -192,11 +198,15 @@ async def transcribe_stream(websocket: WebSocket):
         chunk_received_at_ms: float,
         started: float,
         asr_text: str | None = None,
+        active_transcript: str = "",
     ) -> None:
         await websocket.send_json(
             {
                 "type": message_type,
                 "text": snap_transcript(text),
+                "segments": transcript_segments(order_transcript),
+                "partial": snap_transcript(active_transcript)
+                or active_transcript.strip(),
                 "asr_text": asr_text,
                 "inference_seconds": round(last_inference_seconds, 2),
                 "update_latency_seconds": round(time.perf_counter() - started, 2),
@@ -300,6 +310,7 @@ async def transcribe_stream(websocket: WebSocket):
                     snapshot_chunk_id,
                     snapshot_received_at_ms,
                     started,
+                    active_transcript=live_text,
                 )
                 if stop_requested:
                     continue
