@@ -5,10 +5,28 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
-from jiwer import wer
+import jiwer
 
 
 _WRITE_LOCK = threading.Lock()
+WER_TRANSFORMS = jiwer.Compose(
+    [
+        jiwer.ToLowerCase(),
+        jiwer.RemovePunctuation(),
+        jiwer.RemoveMultipleSpaces(),
+        jiwer.Strip(),
+        jiwer.ReduceToListOfListOfWords(),
+    ]
+)
+
+
+def compute_wer(reference: str | list[str], hypothesis: str | list[str]) -> float:
+    return jiwer.wer(
+        reference,
+        hypothesis,
+        reference_transform=WER_TRANSFORMS,
+        hypothesis_transform=WER_TRANSFORMS,
+    )
 
 
 def telemetry_path() -> Path:
@@ -34,7 +52,7 @@ def record_evaluation(
         "session_id": session_id,
         "reference": reference,
         "hypothesis": hypothesis,
-        "wer": wer(reference, hypothesis),
+        "wer": compute_wer(reference, hypothesis),
         "chunk_latencies_seconds": chunk_latencies_seconds,
         "mean_chunk_latency_seconds": (
             sum(chunk_latencies_seconds) / len(chunk_latencies_seconds)

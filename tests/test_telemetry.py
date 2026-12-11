@@ -30,6 +30,19 @@ class TelemetryTests(unittest.TestCase):
         self.assertEqual(stored["chunk_latencies_seconds"], [0.2, 0.4])
         self.assertAlmostEqual(stored["mean_chunk_latency_seconds"], 0.3)
 
+    def test_wer_ignores_case_punctuation_and_extra_whitespace(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "metrics.jsonl"
+            record = asr_telemetry.record_evaluation(
+                "session-norm",
+                "dua bakso nasi goreng",
+                "Dua bakso,  nasi goreng!",
+                [0.25],
+                path=path,
+            )
+
+        self.assertEqual(record["wer"], 0.0)
+
     def test_rejects_invalid_chunk_latency(self):
         with self.assertRaisesRegex(ValueError, "finite, non-negative"):
             asr_telemetry.record_evaluation(

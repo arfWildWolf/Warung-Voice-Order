@@ -8,7 +8,18 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 from faster_whisper import WhisperModel
-from jiwer import wer
+import jiwer
+
+
+WER_TRANSFORMS = jiwer.Compose(
+    [
+        jiwer.ToLowerCase(),
+        jiwer.RemovePunctuation(),
+        jiwer.RemoveMultipleSpaces(),
+        jiwer.Strip(),
+        jiwer.ReduceToListOfListOfWords(),
+    ]
+)
 
 
 def main():
@@ -39,7 +50,13 @@ def main():
             print(f"REF: {row['reference']}\nHYP: {hypothesis}\n")
 
     print(f"Samples: {len(references)}")
-    print(f"WER: {wer(references, hypotheses):.3f}")
+    score = jiwer.wer(
+        references,
+        hypotheses,
+        reference_transform=WER_TRANSFORMS,
+        hypothesis_transform=WER_TRANSFORMS,
+    )
+    print(f"WER: {score:.3f}")
     print(f"Mean inference time: {np.mean(durations):.2f} s")
 
 
