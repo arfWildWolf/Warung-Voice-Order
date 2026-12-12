@@ -347,7 +347,7 @@ def _assign_quantities(
                 token in {"aja", "doang"}
                 for token in tokens[quantity_position + 1 : following_start]
             )
-            prefer_previous = (
+            prefer_previous = previous_index not in assigned_quantities and (
                 decrement_follows
                 or exact_quantity_follows
                 or mentions[following_index].inline_quantity is not None
@@ -365,6 +365,15 @@ def transcript_segments(transcript: str) -> list[dict[str, str]]:
     for clause in re.split(r"[;,]+", transcript):
         segments.extend(_transcript_clause_segments(clause))
     return segments
+
+
+def _has_trailing_exact_modifier(tokens: list[str]) -> bool:
+    for token in tokens:
+        if token.isdigit() or token in _CANCELLATION_WORDS:
+            return False
+        if token in {"aja", "doang"}:
+            return True
+    return False
 
 
 def _transcript_clause_segments(transcript: str) -> list[dict[str, str]]:
@@ -395,6 +404,10 @@ def _transcript_clause_segments(transcript: str) -> list[dict[str, str]]:
             phrase_tokens.extend(left[prefix_cancel_start:])
         if assigned_quantity is not None and assigned_quantity[0] < mention.start:
             phrase_tokens.append(str(assigned_quantity[1]))
+            relative_left_position = assigned_quantity[0] - previous_end
+            for token in left[relative_left_position + 1 :]:
+                if token in {"aja", "doang"}:
+                    phrase_tokens.append(token)
         phrase_tokens.extend(mention.item.split())
 
         if mention.inline_quantity is not None:
@@ -422,13 +435,17 @@ def _transcript_clause_segments(transcript: str) -> list[dict[str, str]]:
             after_item = quantity_position >= mention.end
             quantity_context = right if after_item else left
             relative_quantity_position = (
-                quantity_position - mention.end if after_item else len(left)
+                quantity_position - mention.end
+                if after_item
+                else quantity_position - previous_end
             )
             before_quantity = quantity_context[:relative_quantity_position]
             after_quantity = quantity_context[relative_quantity_position + 1 :]
             if after_item and "kurang" in before_quantity:
                 intent = "decrement"
-            elif any(token in {"aja", "doang"} for token in after_quantity):
+            elif any(token in {"aja", "doang"} for token in after_quantity) or (
+                not after_item and _has_trailing_exact_modifier(right)
+            ):
                 intent = "set_exact"
             else:
                 intent = "add"
@@ -474,7 +491,9 @@ def parse_order(transcript: str) -> list[dict[str, int | str]]:
         after_item = quantity_position >= mention.end
         quantity_context = right if after_item else left
         relative_quantity_position = (
-            quantity_position - mention.end if after_item else len(left)
+            quantity_position - mention.end
+            if after_item
+            else quantity_position - previous_end
         )
         before_quantity = quantity_context[:relative_quantity_position]
         after_quantity = quantity_context[relative_quantity_position + 1 :]
@@ -485,7 +504,9 @@ def parse_order(transcript: str) -> list[dict[str, int | str]]:
                 cart[mention.item] = remaining
             else:
                 cart.pop(mention.item, None)
-        elif any(token in {"aja", "doang"} for token in after_quantity):
+        elif any(token in {"aja", "doang"} for token in after_quantity) or (
+            not after_item and _has_trailing_exact_modifier(right)
+        ):
             cart[mention.item] = quantity
         else:
             cart[mention.item] = cart.get(mention.item, 0) + quantity

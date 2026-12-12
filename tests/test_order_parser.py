@@ -66,6 +66,24 @@ class ParseOrderTests(unittest.TestCase):
             [{"item": "nasi goreng", "quantity": 3}],
         )
 
+    def test_exact_quantity_modifier_works_before_or_after_menu_item(self):
+        self.assertEqual(
+            parse_order("lima nasi goreng, dua aja nasi goreng"),
+            [{"item": "nasi goreng", "quantity": 2}],
+        )
+        self.assertEqual(
+            parse_order("lima nasi goreng, dua nasi goreng aja"),
+            [{"item": "nasi goreng", "quantity": 2}],
+        )
+        self.assertEqual(
+            transcript_segments("dua aja nasi goreng"),
+            [{"text": "2 aja nasi goreng", "intent": "set_exact"}],
+        )
+        self.assertEqual(
+            transcript_segments("dua nasi goreng aja"),
+            [{"text": "2 nasi goreng aja", "intent": "set_exact"}],
+        )
+
     def test_decrement_removes_item_when_quantity_reaches_zero(self):
         self.assertEqual(
             parse_order("bakso kurang satu"),
