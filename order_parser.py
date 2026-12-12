@@ -354,7 +354,11 @@ def _assign_quantities(
                 or (connector_after and not connector_before)
             )
             owner = previous_index if prefer_previous else following_index
-        if owner is not None and mentions[owner].inline_quantity is None:
+        if (
+            owner is not None
+            and mentions[owner].inline_quantity is None
+            and owner not in assigned_quantities
+        ):
             assigned_quantities[owner] = (quantity_position, quantity)
     return assigned_quantities
 
@@ -455,13 +459,11 @@ def _transcript_clause_segments(transcript: str) -> list[dict[str, str]]:
     return segments
 
 
-def parse_order(transcript: str) -> list[dict[str, int | str]]:
-    """Snap menu mentions and apply deterministic quantity and cancellation intents."""
-    tokens = _normalize_tokens(transcript)
+def _apply_clause_order(clause: str, cart: dict[str, int]) -> None:
+    tokens = _normalize_tokens(clause)
     mentions = _menu_mentions(tokens)
     assigned_quantities = _assign_quantities(tokens, mentions)
 
-    cart: dict[str, int] = {}
     for index, mention in enumerate(mentions):
         previous_end = mentions[index - 1].end if index else 0
         next_start = (
@@ -510,6 +512,13 @@ def parse_order(transcript: str) -> list[dict[str, int | str]]:
             cart[mention.item] = quantity
         else:
             cart[mention.item] = cart.get(mention.item, 0) + quantity
+
+
+def parse_order(transcript: str) -> list[dict[str, int | str]]:
+    """Snap menu mentions and apply deterministic quantity and cancellation intents."""
+    cart: dict[str, int] = {}
+    for clause in re.split(r"[;,]+", transcript):
+        _apply_clause_order(clause, cart)
 
     return [
         {"item": item, "quantity": quantity}

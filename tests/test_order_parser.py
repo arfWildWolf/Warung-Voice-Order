@@ -84,6 +84,24 @@ class ParseOrderTests(unittest.TestCase):
             [{"text": "2 nasi goreng aja", "intent": "set_exact"}],
         )
 
+    def test_segments_and_cart_stay_consistent_across_comma_clauses(self):
+        self.assertEqual(
+            transcript_segments("empat bakso, kurang dua"),
+            [{"text": "4 bakso", "intent": "add"}],
+        )
+        self.assertEqual(
+            parse_order("empat bakso, kurang dua"),
+            [{"item": "bakso", "quantity": 4}],
+        )
+        self.assertEqual(
+            transcript_segments("dua nasi goreng, batal"),
+            [{"text": "2 nasi goreng", "intent": "add"}],
+        )
+        self.assertEqual(
+            parse_order("dua nasi goreng, batal"),
+            [{"item": "nasi goreng", "quantity": 2}],
+        )
+
     def test_decrement_removes_item_when_quantity_reaches_zero(self):
         self.assertEqual(
             parse_order("bakso kurang satu"),
