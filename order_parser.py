@@ -52,14 +52,12 @@ NUMBER_WORDS = {
 
 SPEECH_ALIASES = {
     "ayam geprek": (
-        "i am good prick",
         "ayam gumpur keprek",
         "emge break",
         "amg prek",
         "ayam keperek",
     ),
     "sate ayam": ("sati ayam", "sati am"),
-    "es teh": ("esti",),
 }
 
 _CANCELLATION_WORDS = {
@@ -208,14 +206,16 @@ def _menu_mentions(tokens: list[str]) -> list[MenuMention]:
                 continue
             candidate = "".join(window)
             for item in MENU_ITEMS:
-                targets = (_MENU_COMPACT[item], *_ALIAS_COMPACT[item])
-                score = max(
-                    (fuzz.ratio(candidate, target) for target in targets),
-                    default=0,
-                )
-                if len(candidate) < 4 and candidate not in targets:
+                if candidate in _ALIAS_COMPACT[item]:
+                    candidates.append(
+                        MenuMention(start, start + window_size, item, 100.0)
+                    )
                     continue
-                if score >= 80:
+                target = _MENU_COMPACT[item]
+                if len(candidate) < 4 and candidate != target:
+                    continue
+                score = fuzz.ratio(candidate, target)
+                if score >= 85:
                     candidates.append(
                         MenuMention(start, start + window_size, item, score)
                     )

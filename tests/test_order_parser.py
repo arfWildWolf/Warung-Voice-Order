@@ -129,11 +129,15 @@ class ParseOrderTests(unittest.TestCase):
             [{"item": "kopi", "quantity": 1}],
         )
 
+    def test_fuzzy_matching_rejects_generic_words_and_non_menu_items(self):
+        self.assertEqual(parse_order("tahu goreng dan pisang goreng"), [])
+        self.assertEqual(parse_order("mesti cepat ya"), [])
+
     def test_recovers_ayam_geprek_and_ignores_canceled_items(self):
         transcript = (
-            "Halo aku mau ada nasi goreng I am good prick satu "
+            "Halo aku mau ada nasi goreng ayam keprek satu "
             "Never mind the nasi goreng No nasi goreng est kopi "
-            "I am good prick Okay thank you"
+            "ayam geprek Okay thank you"
         )
         self.assertEqual(
             parse_order(transcript),
@@ -214,7 +218,7 @@ class ParseOrderTests(unittest.TestCase):
     def test_recovers_items_and_trailing_cancellation_from_current_transcript(self):
         self.assertEqual(
             parse_order(
-                "1 ayam keperek, 5 sati ayam, 1 kopi, nasi goreng, esti, "
+                "1 ayam keperek, 5 sati ayam, 1 kopi, nasi goreng, es teh, "
                 "nasi gorengnya ga jadi"
             ),
             [
