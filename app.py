@@ -294,10 +294,10 @@ async def transcribe_stream(websocket: WebSocket):
                     )
                     live_text = ""
                     discard_live_chunks_through(snapshot_chunk_id)
-                elif snapshot_chunk_id == current_chunk_id:
+                else:
                     live_text = partial_text or live_text
 
-                if snapshot_chunk_id != current_chunk_id or stop_requested:
+                if stop_requested:
                     continue
 
                 display_text = " ".join(
@@ -312,7 +312,7 @@ async def transcribe_stream(websocket: WebSocket):
                     started,
                     active_transcript=live_text,
                 )
-                if stop_requested:
+                if stop_requested or snapshot_chunk_id != current_chunk_id:
                     continue
                 return True
         except (WebSocketDisconnect, WebSocketDisconnected):

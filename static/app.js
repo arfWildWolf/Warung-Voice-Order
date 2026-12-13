@@ -23,6 +23,7 @@ let isRecording = false;
 let resolveWorkletFlush;
 let sessionId;
 let chunkSequence = 0;
+let lastRenderedChunkId = 0;
 let sessionLatenciesSeconds = [];
 let finalResult;
 let evaluationSaved = false;
@@ -175,6 +176,7 @@ async function startRecording() {
       ? crypto.randomUUID()
       : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
     chunkSequence = 0;
+    lastRenderedChunkId = 0;
     sessionLatenciesSeconds = [];
     finalResult = null;
     evaluationSaved = false;
@@ -196,7 +198,16 @@ async function startRecording() {
     socket.binaryType = "arraybuffer";
     socket.onmessage = (event) => {
       const result = JSON.parse(event.data);
-      if (Number.isInteger(result.chunk_id) && result.chunk_id < chunkSequence) return;
+      if (
+        result.type !== "final" &&
+        Number.isInteger(result.chunk_id) &&
+        result.chunk_id < lastRenderedChunkId
+      ) {
+        return;
+      }
+      if (Number.isInteger(result.chunk_id)) {
+        lastRenderedChunkId = result.chunk_id;
+      }
       if (result.type === "error") {
         messageElement.textContent = `Recognition error: ${result.message}`;
         setStatus("Error", "error");

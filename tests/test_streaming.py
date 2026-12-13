@@ -160,6 +160,11 @@ class StreamingEndpointTests(unittest.TestCase):
                     time.sleep(0.1)
                     release_inference.set()
 
+                    first = websocket.receive_json()
+                    self.assertEqual(first["type"], "partial")
+                    self.assertEqual(first["chunk_id"], 1)
+                    self.assertEqual(first["partial"], "2 bakso")
+
                     latest = websocket.receive_json()
                     self.assertEqual(latest["type"], "partial")
                     self.assertEqual(latest["chunk_id"], 8)
