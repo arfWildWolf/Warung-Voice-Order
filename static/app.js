@@ -228,7 +228,7 @@ async function startRecording() {
       }
       requestAnimationFrame(() => {
         const receivedAtMs = result.latest_audio_chunk_received_at_ms;
-        if (Number.isFinite(receivedAtMs)) {
+        if (result.type === "partial" && Number.isFinite(receivedAtMs)) {
           const latencySeconds = Math.max(0, (Date.now() - receivedAtMs) / 1000);
           latencyElement.textContent =
             `${(latencySeconds * 1000).toFixed(0)} ms (${latencySeconds.toFixed(2)} s)`;
