@@ -193,6 +193,59 @@ class StreamingEndpointTests(unittest.TestCase):
         self.assertEqual(error["type"], "error")
         self.assertEqual(error["message"], "model unavailable")
 
+    def test_silence_only_update_marks_has_speech_false(self):
+        client = TestClient(app.app)
+        audio = np.zeros(12_000, dtype="<i2").tobytes()
+        with patch("app.detect_speech_activity", return_value=(False, False)):
+            with patch("app.transcribe", return_value=("", 0.05)) as transcribe:
+                with client.websocket_connect("/ws/transcribe") as websocket:
+                    websocket.send_json({"type": "audio_chunk", "chunk_id": 1})
+                    websocket.send_bytes(audio)
+                    silence_update = websocket.receive_json()
+                    self.assertEqual(silence_update["type"], "partial")
+                    self.assertFalse(silence_update["has_speech"])
+                    self.assertEqual(silence_update["order"], [])
+
+                    websocket.send_json({"type": "stop"})
+                    final = websocket.receive_json()
+                    self.assertEqual(final["type"], "final")
+                    self.assertEqual(transcribe.call_count, 1)
+
+    def test_stop_during_vad_skips_live_transcription_and_runs_final(self):
+        client = TestClient(app.app)
+        audio = np.zeros(12_000, dtype="<i2").tobytes()
+        vad_started = threading.Event()
+        release_vad = threading.Event()
+
+        def blocking_vad(_audio):
+            vad_started.set()
+            release_vad.wait(timeout=3)
+            return True, False
+
+        with patch("app.detect_speech_activity", side_effect=blocking_vad):
+            with patch("app.transcribe", return_value=("dua bakso", 0.1)) as transcribe:
+                with client.websocket_connect("/ws/transcribe") as websocket:
+                    websocket.send_json({"type": "audio_chunk", "chunk_id": 1})
+                    websocket.send_bytes(audio)
+                    self.assertTrue(vad_started.wait(timeout=2))
+                    websocket.send_json({"type": "stop"})
+                    time.sleep(0.05)
+                    release_vad.set()
+                    final = websocket.receive_json()
+
+        self.assertEqual(final["type"], "final")
+        self.assertEqual(transcribe.call_count, 1)
+        self.assertTrue(transcribe.call_args.args[1])
+
+    def test_odd_length_pcm_frame_returns_error_message(self):
+        client = TestClient(app.app)
+        with client.websocket_connect("/ws/transcribe") as websocket:
+            websocket.send_bytes(b"\x00\x01\x02")
+            error = websocket.receive_json()
+
+        self.assertEqual(error["type"], "error")
+        self.assertIn("PCM", error["message"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -30,9 +30,70 @@ def compute_wer(reference: str | list[str], hypothesis: str | list[str]) -> floa
 
 
 def telemetry_path() -> Path:
-    data_root = Path(os.getenv("LOCALAPPDATA", str(Path.home())))
+    local_app_data = os.getenv("LOCALAPPDATA")
+    if local_app_data:
+        data_root = Path(local_app_data)
+    else:
+        xdg_data_home = os.getenv("XDG_DATA_HOME")
+        data_root = (
+            Path(xdg_data_home)
+            if xdg_data_home
+            else Path.home() / ".local" / "share"
+        )
     default_path = data_root / "WarungVoiceOrder" / "asr_metrics.jsonl"
     return Path(os.getenv("ASR_TELEMETRY_PATH", str(default_path)))
+
+
+def load_evaluations(path: Path | None = None) -> dict:
+    source_path = path or telemetry_path()
+    if not source_path.is_file():
+        return {
+            "records": [],
+            "summary": {
+                "count": 0,
+                "mean_wer": None,
+                "mean_chunk_latency_seconds": None,
+            },
+        }
+    records = []
+    with _WRITE_LOCK:
+        with source_path.open("r", encoding="utf-8") as handle:
+            for line in handle:
+                stripped = line.strip()
+                if not stripped:
+                    continue
+                try:
+                    entry = json.loads(stripped)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(entry, dict):
+                    records.append(entry)
+    wer_values = [
+        record["wer"]
+        for record in records
+        if isinstance(record.get("wer"), (int, float))
+        and not isinstance(record.get("wer"), bool)
+    ]
+    latency_values = [
+        record["mean_chunk_latency_seconds"]
+        for record in records
+        if isinstance(record.get("mean_chunk_latency_seconds"), (int, float))
+        and not isinstance(record.get("mean_chunk_latency_seconds"), bool)
+    ]
+    return {
+        "records": records,
+        "summary": {
+            "count": len(records),
+            "mean_wer": (
+                sum(wer_values) / len(wer_values) if wer_values else None
+            ),
+            "mean_chunk_latency_seconds": (
+                sum(latency_values) / len(latency_values)
+                if latency_values
+                else None
+            ),
+        },
+    }
 
 
 def record_evaluation(

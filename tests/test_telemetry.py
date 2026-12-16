@@ -77,6 +77,128 @@ class TelemetryTests(unittest.TestCase):
             "session-2",
         )
 
+    def test_get_telemetry_returns_empty_when_missing_and_lists_records(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "metrics.jsonl"
+            with patch("asr_telemetry.telemetry_path", return_value=path):
+                with patch("app.telemetry_path", return_value=path):
+                    client = TestClient(app.app)
+                    empty_resp = client.get("/api/telemetry")
+                    self.assertEqual(empty_resp.status_code, 200)
+                    self.assertEqual(empty_resp.json()["records"], [])
+                    self.assertEqual(empty_resp.json()["summary"]["count"], 0)
+                    self.assertIsNone(empty_resp.json()["summary"]["mean_wer"])
+
+                    client.post(
+                        "/api/telemetry",
+                        json={
+                            "session_id": "session-a",
+                            "reference": "dua bakso",
+                            "hypothesis": "dua bakso",
+                            "chunk_latencies_seconds": [0.4, 0.6],
+                        },
+                    )
+                    client.post(
+                        "/api/telemetry",
+                        json={
+                            "session_id": "session-b",
+                            "reference": "dua bakso",
+                            "hypothesis": "tiga bakso",
+                            "chunk_latencies_seconds": [1.0],
+                        },
+                    )
+                    populated = client.get("/api/telemetry")
+
+        self.assertEqual(populated.status_code, 200)
+        body = populated.json()
+        self.assertEqual(body["summary"]["count"], 2)
+        self.assertAlmostEqual(body["summary"]["mean_wer"], 0.25)
+        self.assertAlmostEqual(body["summary"]["mean_chunk_latency_seconds"], 0.75)
+        self.assertEqual(len(body["records"]), 2)
+
+    def test_telemetry_path_uses_xdg_data_home_on_linux(self):
+        with patch.dict(
+            "os.environ",
+            {"XDG_DATA_HOME": "/tmp/custom-xdg-data"},
+            clear=True,
+        ):
+            resolved = asr_telemetry.telemetry_path()
+        self.assertEqual(
+            resolved,
+            Path("/tmp/custom-xdg-data/WarungVoiceOrder/asr_metrics.jsonl"),
+        )
+
+    def test_benchmarks_endpoint_reads_json_and_marks_pending_final_model(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bench_dir = Path(directory)
+            sample_report = {
+                "model": "base",
+                "samples": 8,
+                "wer": 0.3252,
+                "cer": 0.1122,
+                "substitutions": 35,
+                "deletions": 1,
+                "insertions": 4,
+                "mean_inference_seconds": 0.6,
+                "rtf": 0.06,
+            }
+            (bench_dir / "fleurs-base.json").write_text(
+                json.dumps(sample_report), encoding="utf-8"
+            )
+            with patch("app.benchmarks_dir", return_value=bench_dir):
+                client = TestClient(app.app)
+                response = client.get("/api/benchmarks")
+
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(len(body["models"]), 1)
+        self.assertEqual(body["models"][0]["model"], "base")
+        self.assertEqual(body["pending"][0]["model"], app.FINAL_MODEL_NAME)
+        self.assertEqual(body["config"]["fuzzy_threshold"], 85)
+
+    def test_benchmarks_endpoint_clears_pending_when_final_model_is_measured(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bench_dir = Path(directory)
+            final_report = {
+                "model": app.FINAL_MODEL_NAME,
+                "samples": 8,
+                "wer": 0.065,
+                "cer": 0.0107,
+                "substitutions": 6,
+                "deletions": 2,
+                "insertions": 0,
+                "mean_inference_seconds": 4.931,
+                "rtf": 0.4921,
+            }
+            (bench_dir / "fleurs-medium-id.json").write_text(
+                json.dumps(final_report), encoding="utf-8"
+            )
+            with patch("app.benchmarks_dir", return_value=bench_dir):
+                client = TestClient(app.app)
+                response = client.get("/api/benchmarks")
+
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(len(body["models"]), 1)
+        self.assertEqual(body["models"][0]["model"], app.FINAL_MODEL_NAME)
+        self.assertEqual(body["pending"], [])
+
+    def test_load_evaluations_skips_corrupted_jsonl_lines(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "metrics.jsonl"
+            path.write_text(
+                '{"session_id":"ok","wer":0.2,"mean_chunk_latency_seconds":0.5}\n'
+                "{truncated-json\n"
+                '"not-a-dict"\n',
+                encoding="utf-8",
+            )
+            loaded = asr_telemetry.load_evaluations(path)
+
+        self.assertEqual(loaded["summary"]["count"], 1)
+        self.assertAlmostEqual(loaded["summary"]["mean_wer"], 0.2)
+        self.assertAlmostEqual(loaded["summary"]["mean_chunk_latency_seconds"], 0.5)
+        self.assertEqual(loaded["records"][0]["session_id"], "ok")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from asr_telemetry import record_evaluation, telemetry_path
+from asr_telemetry import load_evaluations, record_evaluation, telemetry_path
 
 try:
     from starlette.websockets import WebSocketDisconnected
@@ -117,9 +117,60 @@ async def home():
     return FileResponse(ROOT / "static" / "index.html")
 
 
+def benchmarks_dir() -> Path:
+    configured = os.getenv("ASR_BENCHMARKS_DIR")
+    if configured:
+        return Path(configured)
+    return ROOT / "benchmarks"
+
+
 @app.get("/api/menu")
 async def menu():
     return {"items": MENU_ITEMS}
+
+
+@app.get("/api/benchmarks")
+async def get_benchmarks():
+    directory = benchmarks_dir()
+    models = []
+    if directory.is_dir():
+        for json_file in sorted(directory.glob("*.json")):
+            try:
+                data = json.loads(json_file.read_text(encoding="utf-8"))
+                if isinstance(data, dict) and "model" in data:
+                    models.append(data)
+            except (OSError, json.JSONDecodeError):
+                continue
+    benchmarked_names = {entry.get("model") for entry in models}
+    pending = []
+    if FINAL_MODEL_NAME not in benchmarked_names:
+        pending.append(
+            {
+                "model": FINAL_MODEL_NAME,
+                "role": "final_default",
+                "status": "pending_download",
+            }
+        )
+    return {
+        "models": models,
+        "pending": pending,
+        "config": {
+            "live_model": LIVE_MODEL_NAME,
+            "final_model": FINAL_MODEL_NAME,
+            "device": os.getenv("ASR_DEVICE", "cpu"),
+            "compute_type": "int8",
+            "sample_rate": SAMPLE_RATE,
+            "live_window_seconds": LIVE_WINDOW_SECONDS,
+            "vad_pause_seconds": VAD_PAUSE_SECONDS,
+            "menu_count": len(MENU_ITEMS),
+            "fuzzy_threshold": 85,
+        },
+    }
+
+
+@app.get("/api/telemetry")
+async def list_telemetry():
+    return await asyncio.to_thread(load_evaluations)
 
 
 @app.post("/api/telemetry")
@@ -199,6 +250,7 @@ async def transcribe_stream(websocket: WebSocket):
         started: float,
         asr_text: str | None = None,
         active_transcript: str = "",
+        has_speech: bool = True,
     ) -> None:
         await websocket.send_json(
             {
@@ -208,6 +260,7 @@ async def transcribe_stream(websocket: WebSocket):
                 "partial": snap_transcript(active_transcript)
                 or active_transcript.strip(),
                 "asr_text": asr_text,
+                "has_speech": has_speech,
                 "inference_seconds": round(last_inference_seconds, 2),
                 "update_latency_seconds": round(time.perf_counter() - started, 2),
                 "audio_seconds": round(sample_count / SAMPLE_RATE, 2),
@@ -256,7 +309,7 @@ async def transcribe_stream(websocket: WebSocket):
                 has_speech, pause_detected = await asyncio.to_thread(
                     detect_speech_activity, audio
                 )
-                if snapshot_chunk_id != current_chunk_id:
+                if stop_requested or snapshot_chunk_id != current_chunk_id:
                     continue
 
                 if not has_speech:
@@ -275,6 +328,7 @@ async def transcribe_stream(websocket: WebSocket):
                         snapshot_chunk_id,
                         snapshot_received_at_ms,
                         started,
+                        has_speech=False,
                     )
                     if stop_requested:
                         continue
@@ -330,7 +384,17 @@ async def transcribe_stream(websocket: WebSocket):
         while True:
             message = await websocket.receive()
             if message.get("bytes") is not None:
-                samples = np.frombuffer(message["bytes"], dtype="<i2").copy()
+                raw_bytes = message["bytes"]
+                if len(raw_bytes) % 2 != 0:
+                    await websocket.send_json(
+                        {
+                            "type": "error",
+                            "message": "Invalid PCM audio frame length.",
+                        }
+                    )
+                    await websocket.close(code=1003)
+                    return
+                samples = np.frombuffer(raw_bytes, dtype="<i2").copy()
                 if samples.size:
                     current_chunk_id = (
                         pending_chunk_id
