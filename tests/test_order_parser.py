@@ -229,6 +229,18 @@ class ParseOrderTests(unittest.TestCase):
             ],
         )
 
+    def test_se_prefix_splitter_rejects_non_menu_words_below_threshold(self):
+        self.assertEqual(normalize_transcript("segoreng dua bakso"), "segoreng 2 bakso")
+        self.assertEqual(
+            parse_order("segoreng dua bakso"),
+            [{"item": "bakso", "quantity": 2}],
+        )
+        self.assertEqual(normalize_transcript("sebakso"), "1 bakso")
+        self.assertEqual(
+            parse_order("sebakso"),
+            [{"item": "bakso", "quantity": 1}],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

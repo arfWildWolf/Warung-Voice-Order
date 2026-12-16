@@ -173,7 +173,7 @@ def _normalize_tokens(text: str) -> list[str]:
             if max(
                 (fuzz.ratio(compact, target) for target in _MENU_COMPACT.values()),
                 default=0,
-            ) >= 80:
+            ) >= 85:
                 normalized.extend(("1", remainder))
             else:
                 normalized.append(token)
