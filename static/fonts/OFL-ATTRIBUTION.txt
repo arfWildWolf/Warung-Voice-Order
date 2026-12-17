@@ -1,0 +1,13 @@
+Bundled self-hosted fonts (served locally from /static/fonts/ with zero external requests):
+
+1. Bricolage Grotesque (Variable, Latin subset)
+   Copyright 2023 The Bricolage Grotesque Project Authors (Mathieu Triay)
+   License: SIL Open Font License 1.1 (https://openfontlicense.org/)
+
+2. Plus Jakarta Sans (Variable, Latin subset)
+   Copyright 2020 The Plus Jakarta Sans Project Authors (Tokotype / Gumpita Rahayu)
+   License: SIL Open Font License 1.1 (https://openfontlicense.org/)
+
+3. JetBrains Mono (Variable, Latin subset)
+   Copyright 2020 JetBrains s.r.o.
+   License: SIL Open Font License 1.1 (https://openfontlicense.org/)

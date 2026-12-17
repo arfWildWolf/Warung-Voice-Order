@@ -3,75 +3,355 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <script>
+      try {
+        var storedScheme = localStorage.getItem("color-scheme");
+        if (storedScheme === "light" || storedScheme === "dark") {
+          document.querySelector('meta[name="color-scheme"]').content = storedScheme;
+        }
+      } catch (e) {}
+    </script>
     <title>Warung Voice Order</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2318191c'/%3E%3Crect x='17' y='24' width='6' height='16' rx='3' fill='%23f5f5f3'/%3E%3Crect x='29' y='15' width='6' height='34' rx='3' fill='%2378b7d4'/%3E%3Crect x='41' y='21' width='6' height='22' rx='3' fill='%23f5f5f3'/%3E%3C/svg%3E">
+    <link rel="preload" href="/static/fonts/plus-jakarta-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="/static/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="/static/styles.css">
   </head>
   <body>
-    <main class="app-shell">
-      <header class="topbar">
-        <div class="brand-mark" aria-hidden="true">W</div>
-        <div>
-          <p class="eyebrow">LOCAL VOICE ORDERING</p>
-          <h1>Warung Voice Order</h1>
+    <div class="app-shell">
+      <header class="app-header">
+        <div class="brand-lockup">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
+              <rect x="4" y="9" width="3" height="6" rx="1.5" fill="currentColor"></rect>
+              <rect x="10.5" y="4.5" width="3" height="15" rx="1.5" fill="var(--brand-wave)"></rect>
+              <rect x="17" y="7.5" width="3" height="9" rx="1.5" fill="currentColor"></rect>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <h1 class="brand-title">Warung Voice Order</h1>
+            <p class="brand-subtitle" data-i18n="brandSubtitle">Local Indonesian ASR · On-device</p>
+          </div>
         </div>
-        <span class="offline-badge">● On-device AI</span>
+
+        <nav class="primary-nav" aria-label="Workspace views">
+          <button type="button" class="nav-link" data-view="live" aria-current="page" data-i18n="navLive">Live Order</button>
+          <button type="button" class="nav-link" data-view="evaluation" data-i18n="navEval">Evaluation &amp; Benchmarks</button>
+          <button type="button" class="nav-link" data-view="system" data-i18n="navSystem">System &amp; Guide</button>
+        </nav>
+
+        <div class="header-controls">
+          <div class="lang-switch" role="group" aria-label="Interface language">
+            <button type="button" class="lang-btn" data-lang="en" aria-pressed="true">EN</button>
+            <button type="button" class="lang-btn" data-lang="id" aria-pressed="false">ID</button>
+          </div>
+          <button type="button" id="theme-toggle" class="icon-toggle">
+            <span class="theme-opt theme-opt-light">
+              <span aria-hidden="true">☀</span>
+              <span class="sr-only" data-i18n="switchToLight">Switch to light theme</span>
+            </span>
+            <span class="theme-opt theme-opt-dark">
+              <span aria-hidden="true">☾</span>
+              <span class="sr-only" data-i18n="switchToDark">Switch to dark theme</span>
+            </span>
+            <span id="theme-label" class="theme-label" data-i18n="themeLabel">Theme</span>
+          </button>
+        </div>
       </header>
 
-      <section class="intro">
-        <div>
-          <p class="eyebrow">MADE FOR BUSY STALLS</p>
-          <h2>Take the order.<br><span>Keep your hands moving.</span></h2>
-          <p class="intro-copy">Speak naturally in Indonesian. Your live transcript and order draft stay on this device.</p>
-        </div>
-        <div class="sound-art" aria-hidden="true"><span>●</span><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-      </section>
+      <main class="views-root">
+        <section id="view-live" class="view-section">
+          <div class="bento-grid bento-live">
+            <article class="bento-tile tile-capture">
+              <header class="tile-header">
+                <div class="tile-heading-group">
+                  <h2 data-i18n="customerOrderTitle">Customer order</h2>
+                  <span class="tile-meta" data-i18n="liveCaptureMeta">16 kHz PCM · 0.75 s chunks</span>
+                </div>
+                <div class="capture-status-group">
+                  <div id="level-meter" class="level-meter" aria-hidden="true">
+                    <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+                  </div>
+                  <span id="status" class="status-pill"><span class="status-dot"></span><span class="status-text" data-i18n="statusIdle">Idle</span></span>
+                </div>
+              </header>
 
-      <section class="workspace" aria-label="Voice order workspace">
-        <div class="panel transcript-panel">
-          <div class="panel-heading">
-            <div><p class="eyebrow">LIVE CAPTURE</p><h3>Customer order</h3></div>
-            <span id="status" class="status-pill"><span></span> Idle</span>
-          </div>
-          <div id="transcript" class="transcript transcript-bubbles" aria-live="polite">
-            <span class="transcript-placeholder">Your order phrases will appear here as you speak.</span>
-          </div>
-          <div class="metrics">
-            <div><span class="metric-label">Audio captured</span><strong id="audio-time">0.0 s</strong></div>
-            <div><span class="metric-label">Live chunk latency</span><strong id="latency">—</strong></div>
-            <div><span class="metric-label">Recognition</span><strong>Local</strong></div>
-          </div>
-          <div class="controls">
-            <button id="record-button" class="record-button"><span class="mic-icon">●</span> Start taking order</button>
-            <button id="clear-button" class="clear-button" disabled>Clear</button>
-          </div>
-          <p id="message" class="message">Allow microphone access when prompted. Audio is processed locally.</p>
-          <details class="evaluation-panel">
-            <summary>Evaluation telemetry</summary>
-            <label for="reference-transcript">Reference transcript for WER</label>
-            <textarea id="reference-transcript" rows="2" placeholder="Enter the expected Indonesian transcript"></textarea>
-            <div class="evaluation-controls">
-              <button id="save-evaluation" class="clear-button" disabled>Save metrics</button>
-              <button id="export-metrics" class="clear-button">Export JSONL</button>
-            </div>
-            <p id="evaluation-message" class="message" aria-live="polite"></p>
-          </details>
-        </div>
+              <div id="transcript" class="transcript transcript-bubbles" aria-live="polite">
+                <span class="transcript-placeholder" data-i18n="transcriptPlaceholder">Your order phrases will appear here as you speak.</span>
+              </div>
 
-        <aside class="panel order-panel">
-          <div class="panel-heading">
-            <div><p class="eyebrow">REVIEW BEFORE SENDING</p><h3>Order draft</h3></div>
-            <span class="draft-tag">DRAFT</span>
+              <div class="capture-actions">
+                <button type="button" id="record-button" class="btn-primary record-button">
+                  <span class="mic-dot" aria-hidden="true">●</span>
+                  <span id="record-button-label" data-i18n="startOrder">Start taking order</span>
+                </button>
+                <button type="button" id="clear-button" class="btn-ghost" disabled data-i18n="clearBtn">Clear</button>
+                <p id="message" class="status-message">Allow microphone access when prompted. Audio stays on this device.</p>
+              </div>
+            </article>
+
+            <article class="bento-tile tile-order">
+              <header class="tile-header docket-header">
+                <div class="tile-heading-group">
+                  <h2 data-i18n="orderDraftTitle">Order draft</h2>
+                  <span class="tile-meta" data-i18n="orderDraftMeta">Kitchen ticket</span>
+                </div>
+                <span id="draft-tag" class="draft-tag">DRAFT</span>
+              </header>
+
+              <p class="tile-hint" data-i18n="orderHint">Cart updates after a short speech pause. Adjust quantities manually or confirm before serving.</p>
+
+              <ul id="order-list" class="order-list">
+                <li class="empty-order" data-i18n="emptyOrder">Waiting for recognized menu items</li>
+              </ul>
+
+              <div class="order-footer">
+                <div class="order-summary-row">
+                  <span class="summary-label" data-i18n="totalPortions">Total items</span>
+                  <strong id="order-total-count" class="order-total-num mono-num">0</strong>
+                </div>
+                <button type="button" id="confirm-order-button" class="btn-confirm" disabled data-i18n="confirmOrder">Confirm order</button>
+                <p id="order-feedback" class="inline-feedback" aria-live="polite"></p>
+              </div>
+
+              <div id="confirmed-history-wrap" class="confirmed-history" hidden>
+                <p class="section-label" data-i18n="confirmedOrdersEyebrow">Confirmed tickets</p>
+                <ul id="confirmed-orders-list" class="confirmed-list"></ul>
+              </div>
+            </article>
+
+            <article class="bento-tile tile-metrics">
+              <header class="tile-header compact-header">
+                <h2 class="compact-title" data-i18n="acousticMetricsTitle">Streaming telemetry</h2>
+                <span class="micro-badge" data-i18n="localCpuBadge">Local CPU · int8</span>
+              </header>
+              <div class="kpi-strip">
+                <div class="kpi-cell">
+                  <span class="kpi-label" data-i18n="metricAudio">Audio captured</span>
+                  <strong id="audio-time" class="kpi-value mono-num">0.0 s</strong>
+                </div>
+                <div class="kpi-cell">
+                  <span class="kpi-label" data-i18n="metricLatency">Live speech latency</span>
+                  <strong id="latency" class="kpi-value mono-num">—</strong>
+                </div>
+                <div class="kpi-cell">
+                  <span class="kpi-label" data-i18n="metricPipeline">ASR pass</span>
+                  <strong id="active-models-short" class="kpi-value mono-num">base → medium-id</strong>
+                </div>
+              </div>
+            </article>
+
+            <article class="bento-tile tile-menu">
+              <header class="tile-header compact-header">
+                <h2 class="compact-title" data-i18n="menuTitle">Warung menu</h2>
+                <span class="tile-meta" data-i18n="tapToAdd">Tap key to add</span>
+              </header>
+              <div id="menu-chips" class="menu-chips"></div>
+            </article>
           </div>
-          <p class="order-hint">Cart changes commit after a brief speech pause. Confirm the draft with your customer before serving.</p>
-          <ul id="order-list" class="order-list"><li class="empty-order">Waiting for recognized menu items</li></ul>
-          <div class="menu-reference">
-            <p class="eyebrow">DEMO MENU</p>
-            <p id="menu-items">Loading menu…</p>
+        </section>
+
+        <section id="view-evaluation" class="view-section" hidden>
+          <div class="bento-grid bento-eval">
+            <article class="bento-tile tile-kpi-card">
+              <span class="kpi-kicker" data-i18n="kpiBenchModels">Benchmarked models</span>
+              <strong id="kpi-bench-count" class="big-stat mono-num">—</strong>
+              <p class="stat-note" data-i18n="kpiBenchNote">Local FLEURS id_id (8 samples)</p>
+            </article>
+            <article class="bento-tile tile-kpi-card">
+              <span class="kpi-kicker" data-i18n="kpiBestWer">Lowest WER</span>
+              <strong id="kpi-best-wer" class="big-stat mono-num">—</strong>
+              <p id="kpi-best-wer-model" class="stat-note mono-note">—</p>
+            </article>
+            <article class="bento-tile tile-kpi-card">
+              <span class="kpi-kicker" data-i18n="kpiFastest">Fastest mean inference</span>
+              <strong id="kpi-fastest-time" class="big-stat mono-num">—</strong>
+              <p id="kpi-fastest-model" class="stat-note mono-note">—</p>
+            </article>
+            <article class="bento-tile tile-kpi-card">
+              <span class="kpi-kicker" data-i18n="kpiSessions">Saved live sessions</span>
+              <strong id="kpi-session-count" class="big-stat mono-num">0</strong>
+              <p id="kpi-session-wer" class="stat-note" data-i18n="noSessionsYet">No sessions saved yet</p>
+            </article>
+
+            <article class="bento-tile tile-bench-table">
+              <header class="tile-header">
+                <div class="tile-heading-group">
+                  <h2 data-i18n="benchTableTitle">Offline Whisper Benchmarks on FLEURS (id_id)</h2>
+                  <span class="tile-meta" data-i18n="benchTableMeta">CPU int8 · beam_size=1 · vad_filter=True</span>
+                </div>
+                <button type="button" id="refresh-eval-button" class="btn-ghost" data-i18n="refreshBtn">Refresh</button>
+              </header>
+              <p class="tile-hint" data-i18n="benchTableHint">Measured on CPU with int8, beam_size=1, best_of=1, vad_filter=True, condition_on_previous_text=False. Normalization: lowercase, no punctuation, collapsed spaces.</p>
+              <div tabindex="0" role="region" aria-labelledby="bench-table-caption" class="table-wrapper">
+                <table id="benchmark-table" class="data-table">
+                  <caption id="bench-table-caption" class="sr-only">Local Whisper model benchmark comparison</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col" data-i18n="colModel">Model</th>
+                      <th scope="col" data-i18n="colStatus">Status</th>
+                      <th scope="col" data-i18n="colWer">WER</th>
+                      <th scope="col" data-i18n="colCer">CER</th>
+                      <th scope="col" data-i18n="colSdi">S / D / I</th>
+                      <th scope="col" data-i18n="colMeanInf">Mean Inf.</th>
+                      <th scope="col" data-i18n="colRtf">RTF</th>
+                    </tr>
+                  </thead>
+                  <tbody id="benchmark-tbody">
+                    <tr><td colspan="7" class="empty-cell" data-i18n="loadingBench">Loading benchmark data…</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </article>
+
+            <article class="bento-tile tile-bench-bars">
+              <header class="tile-header">
+                <div class="tile-heading-group">
+                  <h2 data-i18n="barsTitle">WER &amp; Real-Time Factor</h2>
+                  <span class="tile-meta" data-i18n="barsMeta">Accuracy vs. CPU speed</span>
+                </div>
+              </header>
+              <div id="benchmark-bars" class="bar-charts"></div>
+            </article>
+
+            <article class="bento-tile tile-eval-quick">
+              <header class="tile-header compact-header">
+                <div class="tile-heading-group">
+                  <h2 data-i18n="logSessionTitle">Score latest live session</h2>
+                  <span class="tile-meta" data-i18n="werNormBadge">Normalized WER · local JSONL</span>
+                </div>
+              </header>
+              <div class="eval-form-row">
+                <div class="eval-input-wrap">
+                  <label for="reference-transcript" class="field-label" data-i18n="refLabel">Reference transcript for WER</label>
+                  <textarea id="reference-transcript" class="text-input" rows="2" data-i18n-placeholder="refPlaceholder" placeholder="Enter the expected Indonesian transcript"></textarea>
+                </div>
+                <div class="eval-actions">
+                  <button type="button" id="save-evaluation" class="btn-secondary" disabled data-i18n="saveMetrics">Save metrics</button>
+                </div>
+              </div>
+              <p id="evaluation-message" class="inline-feedback" aria-live="polite"></p>
+            </article>
+
+            <article class="bento-tile tile-telemetry-log">
+              <header class="tile-header">
+                <div class="tile-heading-group">
+                  <h2 data-i18n="telemetryLogTitle">Saved WER &amp; Chunk Latency Runs</h2>
+                  <span class="tile-meta" data-i18n="telemetryLogMeta">Local JSONL session log</span>
+                </div>
+                <div class="eval-actions">
+                  <button type="button" id="export-metrics-eval" class="btn-secondary" data-i18n="exportJsonl">Export JSONL</button>
+                </div>
+              </header>
+              <p id="eval-export-message" class="inline-feedback" aria-live="polite"></p>
+              <div tabindex="0" role="region" aria-labelledby="telemetry-table-caption" class="table-wrapper">
+                <table id="telemetry-table" class="data-table">
+                  <caption id="telemetry-table-caption" class="sr-only">Saved live session evaluation records</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col" data-i18n="colSession">Session</th>
+                      <th scope="col" data-i18n="colTime">Recorded</th>
+                      <th scope="col" data-i18n="colReference">Reference</th>
+                      <th scope="col" data-i18n="colHypothesis">Hypothesis</th>
+                      <th scope="col" data-i18n="colWer">WER</th>
+                      <th scope="col" data-i18n="colLatency">Mean Latency</th>
+                    </tr>
+                  </thead>
+                  <tbody id="telemetry-tbody">
+                    <tr><td colspan="6" class="empty-cell" data-i18n="noTelemetryRows">No evaluation telemetry recorded yet. Complete a live order and click Save metrics.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </article>
           </div>
-        </aside>
-      </section>
-      <footer>Prototype for speech-recognition evaluation · Indonesian · Local Whisper models · No cloud transcription</footer>
-    </main>
+        </section>
+
+        <section id="view-system" class="view-section" hidden>
+          <div class="bento-grid bento-system">
+            <article class="bento-tile tile-arch">
+              <header class="tile-header">
+                <div class="tile-heading-group">
+                  <h2 data-i18n="archTitle">Dual-Pass Architecture</h2>
+                  <span class="tile-meta" data-i18n="onDevice100">100% On-device · Zero cloud ASR</span>
+                </div>
+              </header>
+              <ol class="pipeline-steps">
+                <li>
+                  <strong data-i18n="step1Title">Browser AudioWorklet</strong>
+                  <span data-i18n="step1Desc">Captures native microphone rate and resamples to 16 kHz mono float32 in-worklet for Chrome, Edge, and Firefox.</span>
+                </li>
+                <li>
+                  <strong data-i18n="step2Title">0.75 s PCM WebSocket</strong>
+                  <span data-i18n="step2Desc">Packs 12,000 samples as signed int16 PCM with monotonic chunk IDs to localhost FastAPI.</span>
+                </li>
+                <li>
+                  <strong data-i18n="step3Title">5 s Ring &amp; Silero VAD</strong>
+                  <span data-i18n="step3Desc">Latest-snapshot worker prevents backlog; commits phrases after 0.6 s silence pause or 5 s ring cap.</span>
+                </li>
+                <li>
+                  <strong data-i18n="step4Title">Dual-Pass faster-whisper</strong>
+                  <span data-i18n="step4Desc">Fast live partials with base (int8) and full-clip refinement with cahya/faster-whisper-medium-id on Stop.</span>
+                </li>
+                <li>
+                  <strong data-i18n="step5Title">Lexical Grounder &amp; Cart</strong>
+                  <span data-i18n="step5Desc">RapidFuzz matching (score ≥ 85) + exact aliases map Indonesian speech to deterministic cart intents.</span>
+                </li>
+                <li>
+                  <strong data-i18n="step6Title">Local JSONL Telemetry</strong>
+                  <span data-i18n="step6Desc">Computes normalized WER and speech-only chunk latency locally with zero cloud ASR calls.</span>
+                </li>
+              </ol>
+              <dl id="runtime-config-list" class="config-grid"></dl>
+            </article>
+
+            <article class="bento-tile tile-commands">
+              <header class="tile-header">
+                <div class="tile-heading-group">
+                  <h2 data-i18n="commandsTitle">Voice Commands &amp; Intents</h2>
+                  <span class="tile-meta" data-i18n="commandsMeta">Indonesian deterministic grammar</span>
+                </div>
+              </header>
+              <div class="intent-guide">
+                <div class="intent-row intent-add">
+                  <span class="intent-chip" data-i18n="intentAdd">ADD</span>
+                  <div>
+                    <strong data-i18n="cmdAddEx">“dua nasi goreng dan tiga es teh”</strong>
+                    <p data-i18n="cmdAddDesc">Adds stated quantity (defaults to 1, supports seporsi &amp; enclitics -nya/-dong/-deh/-ya).</p>
+                  </div>
+                </div>
+                <div class="intent-row intent-set_exact">
+                  <span class="intent-chip" data-i18n="intentSetExact">SET EXACT</span>
+                  <div>
+                    <strong data-i18n="cmdSetEx">“nasi goreng 3 aja” / “dua aja bakso”</strong>
+                    <p data-i18n="cmdSetDesc">Overwrites item quantity when aja or doang pairs with a number.</p>
+                  </div>
+                </div>
+                <div class="intent-row intent-decrement">
+                  <span class="intent-chip" data-i18n="intentDecrement">DECREMENT</span>
+                  <div>
+                    <strong data-i18n="cmdDecEx">“bakso kurang dua”</strong>
+                    <p data-i18n="cmdDecDesc">Subtracts quantity; removes item automatically if remaining ≤ 0.</p>
+                  </div>
+                </div>
+                <div class="intent-row intent-remove_all">
+                  <span class="intent-chip" data-i18n="intentRemove">REMOVE ALL</span>
+                  <div>
+                    <strong data-i18n="cmdRemEx">“gajadi nasi goreng” / “batal kopi”</strong>
+                    <p data-i18n="cmdRemDesc">Removes the item via gajadi, gak jadi, batal, cancel, or enggak usah.</p>
+                  </div>
+                </div>
+              </div>
+            </article>
+          </div>
+        </section>
+      </main>
+
+      <footer class="app-footer">
+        <span data-i18n="footerText">Warung Voice Order · Local Indonesian Speech Recognition Prototype · Zero Cloud Transcription</span>
+      </footer>
+    </div>
+
     <script src="/static/app.js" defer></script>
   </body>
 </html>
