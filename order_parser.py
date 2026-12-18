@@ -103,18 +103,17 @@ _VALID_COMMAND_WORDS = _CANCELLATION_WORDS | {
     "jadi",
     "jangan",
     "kurang",
-    "makan",
     "mind",
     "never",
     "nggak",
     "no",
     "not",
     "perlu",
-    "sini",
     "usah",
     "ya",
     "tidak",
 }
+_VALID_COMMAND_PAIRS = {("makan", "sini")}
 _CONNECTORS = {"dan"}
 _MENU_COMPACT = {
     item: re.sub(r"[^a-z0-9]", "", item)
@@ -234,6 +233,17 @@ def _menu_mentions(tokens: list[str]) -> list[MenuMention]:
     return sorted(selected, key=lambda match: match.start)
 
 
+def _is_valid_command_at(tokens: list[str], index: int) -> bool:
+    token = tokens[index]
+    if token in _VALID_COMMAND_WORDS:
+        return True
+    if index + 1 < len(tokens) and (token, tokens[index + 1]) in _VALID_COMMAND_PAIRS:
+        return True
+    if index > 0 and (tokens[index - 1], token) in _VALID_COMMAND_PAIRS:
+        return True
+    return False
+
+
 def snap_transcript(transcript: str) -> str:
     """Keep only grounded menu names, quantities, and supported command words."""
     tokens = _normalize_tokens(transcript)
@@ -250,7 +260,7 @@ def snap_transcript(transcript: str) -> str:
             index = mention.end
             continue
         token = tokens[index]
-        if token.isdigit() or token in _VALID_COMMAND_WORDS:
+        if token.isdigit() or _is_valid_command_at(tokens, index):
             snapped.append(token)
         index += 1
     return " ".join(snapped)
@@ -277,35 +287,43 @@ def _cancellation_start(tokens: list[str]) -> int | None:
     return None
 
 
+def _cancellation_end(tokens: list[str], cancellation_index: int) -> int:
+    if (
+        cancellation_index + 1 < len(tokens)
+        and (tokens[cancellation_index], tokens[cancellation_index + 1])
+        in _CANCELLATION_PAIRS
+    ):
+        return cancellation_index + 2
+    return cancellation_index + 1
+
+
+def _has_trailing_cancel_particle(
+    tokens: list[str], cancellation_index: int
+) -> bool:
+    for token in tokens[_cancellation_end(tokens, cancellation_index) :]:
+        if token.isdigit():
+            return False
+        if token in {"deh", "dong", "ya", "aja"}:
+            return True
+    return False
+
+
 def _prefix_cancels_item(tokens: list[str], has_previous_item: bool) -> bool:
-    if not _has_cancellation(tokens):
+    cancellation_index = _cancellation_start(tokens)
+    if cancellation_index is None:
         return False
     if not has_previous_item:
         return True
-    cancellation_index = next(
-        (
-            index
-            for index, token in enumerate(tokens)
-            if token in _CANCELLATION_WORDS
-            or (
-                index + 1 < len(tokens)
-                and (token, tokens[index + 1]) in _CANCELLATION_PAIRS
-            )
-        ),
-        len(tokens),
-    )
-    return not any(
-        token in {"deh", "dong", "ya", "aja"}
-        for token in tokens[cancellation_index + 1 :]
-    )
+    return not _has_trailing_cancel_particle(tokens, cancellation_index)
 
 
 def _trailing_cancels_item(tokens: list[str], has_next_item: bool) -> bool:
-    if not _has_cancellation(tokens):
+    cancellation_index = _cancellation_start(tokens)
+    if cancellation_index is None:
         return False
     if not has_next_item:
         return True
-    return any(token in {"deh", "dong", "ya"} for token in tokens)
+    return _has_trailing_cancel_particle(tokens, cancellation_index)
 
 
 def _assign_quantities(
@@ -333,25 +351,31 @@ def _assign_quantities(
             owner = previous_index
         else:
             previous_end = mentions[previous_index].end
+            between_previous = tokens[previous_end:quantity_position]
             connector_before = any(
-                token in _CONNECTORS
-                for token in tokens[previous_end:quantity_position]
+                token in _CONNECTORS for token in between_previous
             )
+            cancellation_before = _has_cancellation(between_previous)
             following_start = mentions[following_index].start
+            between_following = tokens[quantity_position + 1 : following_start]
             connector_after = any(
-                token in _CONNECTORS
-                for token in tokens[quantity_position + 1 : following_start]
+                token in _CONNECTORS for token in between_following
             )
-            decrement_follows = "kurang" in tokens[previous_end:quantity_position]
-            exact_quantity_follows = any(
-                token in {"aja", "doang"}
-                for token in tokens[quantity_position + 1 : following_start]
+            cancellation_after = _has_cancellation(between_following)
+            decrement_follows = "kurang" in between_previous
+            exact_quantity_follows = _has_trailing_exact_modifier(
+                between_following
             )
-            prefer_previous = previous_index not in assigned_quantities and (
-                decrement_follows
-                or exact_quantity_follows
-                or mentions[following_index].inline_quantity is not None
-                or (connector_after and not connector_before)
+            prefer_previous = (
+                previous_index not in assigned_quantities
+                and not cancellation_before
+                and (
+                    decrement_follows
+                    or exact_quantity_follows
+                    or cancellation_after
+                    or mentions[following_index].inline_quantity is not None
+                    or (connector_after and not connector_before)
+                )
             )
             owner = previous_index if prefer_previous else following_index
         if (
@@ -372,12 +396,80 @@ def transcript_segments(transcript: str) -> list[dict[str, str]]:
 
 
 def _has_trailing_exact_modifier(tokens: list[str]) -> bool:
-    for token in tokens:
-        if token.isdigit() or token in _CANCELLATION_WORDS:
+    cancel_index = _cancellation_start(tokens)
+    search_tokens = tokens if cancel_index is None else tokens[:cancel_index]
+    for token in search_tokens:
+        if token.isdigit():
             return False
         if token in {"aja", "doang"}:
             return True
     return False
+
+
+def _pre_item_kurang_index(
+    left: list[str],
+    previous_end: int,
+    previous_assigned_position: int | None,
+    limit: int | None = None,
+) -> int | None:
+    start = 0
+    if previous_assigned_position is not None and previous_assigned_position >= previous_end:
+        start = max(start, previous_assigned_position - previous_end + 1)
+    end = len(left) if limit is None else min(limit, len(left))
+    for offset in range(start, end):
+        if left[offset] in _CONNECTORS:
+            start = offset + 1
+    for offset in range(start, end):
+        if left[offset] == "kurang":
+            return offset
+    return None
+
+
+def _resolve_quantity_intent(
+    mention: MenuMention,
+    assigned_quantity: tuple[int, int] | None,
+    previous_end: int,
+    left: list[str],
+    right: list[str],
+    previous_assigned_position: int | None = None,
+) -> tuple[str, int]:
+    if mention.inline_quantity is not None:
+        intent = "set_exact" if _has_trailing_exact_modifier(right) else "add"
+        return intent, mention.inline_quantity
+    if assigned_quantity is None:
+        if _pre_item_kurang_index(left, previous_end, previous_assigned_position) is not None:
+            return "decrement", 1
+        intent = "set_exact" if _has_trailing_exact_modifier(right) else "add"
+        return intent, 1
+
+    quantity_position, quantity = assigned_quantity
+    after_item = quantity_position >= mention.end
+    quantity_context = right if after_item else left
+    relative_quantity_position = (
+        quantity_position - mention.end
+        if after_item
+        else quantity_position - previous_end
+    )
+    before_quantity = quantity_context[:relative_quantity_position]
+    after_quantity = quantity_context[relative_quantity_position + 1 :]
+    if after_item and "kurang" in before_quantity:
+        return "decrement", quantity
+    if (
+        not after_item
+        and _pre_item_kurang_index(
+            left,
+            previous_end,
+            previous_assigned_position,
+            limit=relative_quantity_position,
+        )
+        is not None
+    ):
+        return "decrement", quantity
+    if _has_trailing_exact_modifier(after_quantity) or (
+        not after_item and _has_trailing_exact_modifier(right)
+    ):
+        return "set_exact", quantity
+    return "add", quantity
 
 
 def _transcript_clause_segments(transcript: str) -> list[dict[str, str]]:
@@ -402,57 +494,130 @@ def _transcript_clause_segments(transcript: str) -> list[dict[str, str]]:
         prefix_cancel_start = _cancellation_start(left)
         trailing_cancel_start = _cancellation_start(right)
         assigned_quantity = assigned_quantities.get(index)
+        previous_assigned = assigned_quantities.get(index - 1) if index else None
+        previous_assigned_position = (
+            previous_assigned[0] if previous_assigned is not None else None
+        )
+        next_assigned = assigned_quantities.get(index + 1)
+        next_assigned_start = (
+            next_assigned[0]
+            if next_assigned is not None
+            and mention.end <= next_assigned[0] < next_start
+            else None
+        )
+        next_kurang_stop = None
+        if index + 1 < len(mentions):
+            next_limit = (
+                next_assigned_start - mention.end
+                if next_assigned_start is not None
+                else None
+            )
+            if next_assigned_start is not None or (
+                assigned_quantity is None or assigned_quantity[0] < mention.end
+            ):
+                next_kurang_offset = _pre_item_kurang_index(
+                    right,
+                    mention.end,
+                    assigned_quantity[0] if assigned_quantity is not None else None,
+                    limit=next_limit,
+                )
+                if next_kurang_offset is not None and (
+                    next_assigned_start is not None
+                    or assigned_quantity is None
+                    or assigned_quantity[0] < mention.end
+                ):
+                    next_kurang_stop = mention.end + next_kurang_offset
         phrase_tokens = []
 
-        if prefix_cancel and prefix_cancel_start is not None:
-            phrase_tokens.extend(left[prefix_cancel_start:])
-        if assigned_quantity is not None and assigned_quantity[0] < mention.start:
-            phrase_tokens.append(str(assigned_quantity[1]))
+        prefix_cancel_abs = (
+            previous_end + prefix_cancel_start
+            if prefix_cancel and prefix_cancel_start is not None
+            else None
+        )
+        if (
+            assigned_quantity is not None
+            and assigned_quantity[0] < mention.start
+            and (
+                prefix_cancel_abs is None
+                or assigned_quantity[0] < prefix_cancel_abs
+            )
+        ):
             relative_left_position = assigned_quantity[0] - previous_end
-            for token in left[relative_left_position + 1 :]:
+            if (
+                _pre_item_kurang_index(
+                    left,
+                    previous_end,
+                    previous_assigned_position,
+                    limit=relative_left_position,
+                )
+                is not None
+            ):
+                phrase_tokens.append("kurang")
+            phrase_tokens.append(str(assigned_quantity[1]))
+            stop_left = (
+                prefix_cancel_start
+                if prefix_cancel_abs is not None
+                else len(left)
+            )
+            for token in left[relative_left_position + 1 : stop_left]:
                 if token in {"aja", "doang"}:
+                    phrase_tokens.append(token)
+        elif (
+            assigned_quantity is None
+            and prefix_cancel_abs is None
+            and _pre_item_kurang_index(left, previous_end, previous_assigned_position)
+            is not None
+        ):
+            phrase_tokens.append("kurang")
+        if prefix_cancel_abs is not None and prefix_cancel_start is not None:
+            for offset, token in enumerate(left[prefix_cancel_start:]):
+                position = prefix_cancel_abs + offset
+                if (
+                    assigned_quantity is not None
+                    and position == assigned_quantity[0]
+                ) or _is_valid_command_at(tokens, position):
                     phrase_tokens.append(token)
         phrase_tokens.extend(mention.item.split())
 
         if mention.inline_quantity is not None:
             phrase_tokens.append(str(mention.inline_quantity))
-        else:
-            for offset, token in enumerate(right):
-                position = mention.end + offset
-                if (
-                    not trailing_cancel
-                    and trailing_cancel_start is not None
-                    and offset >= trailing_cancel_start
-                ):
-                    break
-                if assigned_quantity is not None and position == assigned_quantity[0]:
-                    phrase_tokens.append(token)
-                elif token in _VALID_COMMAND_WORDS and (
-                    token not in _CANCELLATION_WORDS or trailing_cancel
-                ):
-                    phrase_tokens.append(token)
+        for offset, token in enumerate(right):
+            position = mention.end + offset
+            if (
+                next_assigned_start is not None
+                and position >= next_assigned_start
+            ):
+                break
+            if next_kurang_stop is not None and position >= next_kurang_stop:
+                break
+            if (
+                not trailing_cancel
+                and trailing_cancel_start is not None
+                and offset >= trailing_cancel_start
+            ):
+                break
+            if (
+                mention.inline_quantity is None
+                and assigned_quantity is not None
+                and position == assigned_quantity[0]
+            ):
+                phrase_tokens.append(token)
+            elif _is_valid_command_at(tokens, position) and (
+                token not in _CANCELLATION_WORDS or trailing_cancel
+            ):
+                phrase_tokens.append(token)
 
         if prefix_cancel or trailing_cancel:
             intent = "remove_all"
         else:
-            quantity_position, _ = assigned_quantity or (mention.end, 1)
-            after_item = quantity_position >= mention.end
-            quantity_context = right if after_item else left
-            relative_quantity_position = (
-                quantity_position - mention.end
-                if after_item
-                else quantity_position - previous_end
+            intent, _ = _resolve_quantity_intent(
+                mention,
+                assigned_quantity,
+                previous_end,
+                left,
+                right,
+                previous_assigned_position,
             )
-            before_quantity = quantity_context[:relative_quantity_position]
-            after_quantity = quantity_context[relative_quantity_position + 1 :]
-            if after_item and "kurang" in before_quantity:
-                intent = "decrement"
-            elif any(token in {"aja", "doang"} for token in after_quantity) or (
-                not after_item and _has_trailing_exact_modifier(right)
-            ):
-                intent = "set_exact"
-            else:
-                intent = "add"
 
         segments.append({"text": " ".join(phrase_tokens), "intent": intent})
 
@@ -480,35 +645,25 @@ def _apply_clause_order(clause: str, cart: dict[str, int]) -> None:
             cart.pop(mention.item, None)
             continue
 
-        quantity_position, quantity = (
-            (None, mention.inline_quantity)
-            if mention.inline_quantity is not None
-            else assigned_quantities.get(index, (None, 1))
+        previous_assigned = assigned_quantities.get(index - 1) if index else None
+        previous_assigned_position = (
+            previous_assigned[0] if previous_assigned is not None else None
         )
-        if quantity_position is None:
-            quantity_position = mention.end
-        if quantity is None:
-            quantity = 1
-
-        after_item = quantity_position >= mention.end
-        quantity_context = right if after_item else left
-        relative_quantity_position = (
-            quantity_position - mention.end
-            if after_item
-            else quantity_position - previous_end
+        intent, quantity = _resolve_quantity_intent(
+            mention,
+            assigned_quantities.get(index),
+            previous_end,
+            left,
+            right,
+            previous_assigned_position,
         )
-        before_quantity = quantity_context[:relative_quantity_position]
-        after_quantity = quantity_context[relative_quantity_position + 1 :]
-
-        if after_item and "kurang" in before_quantity:
+        if intent == "decrement":
             remaining = cart.get(mention.item, 0) - quantity
             if remaining > 0:
                 cart[mention.item] = remaining
             else:
                 cart.pop(mention.item, None)
-        elif any(token in {"aja", "doang"} for token in after_quantity) or (
-            not after_item and _has_trailing_exact_modifier(right)
-        ):
+        elif intent == "set_exact":
             cart[mention.item] = quantity
         else:
             cart[mention.item] = cart.get(mention.item, 0) + quantity

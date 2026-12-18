@@ -241,6 +241,165 @@ class ParseOrderTests(unittest.TestCase):
             [{"item": "bakso", "quantity": 1}],
         )
 
+    def test_pre_item_exact_modifier_does_not_leak_into_previous_segment(self):
+        transcript = "lima nasi goreng dua aja nasi goreng"
+        self.assertEqual(
+            parse_order(transcript),
+            [{"item": "nasi goreng", "quantity": 2}],
+        )
+        self.assertEqual(
+            transcript_segments(transcript),
+            [
+                {"text": "5 nasi goreng", "intent": "add"},
+                {"text": "2 aja nasi goreng", "intent": "set_exact"},
+            ],
+        )
+
+    def test_trailing_cancellation_with_aja_cancels_previous_item_and_keeps_next(self):
+        transcript = "nasi goreng gajadi aja pesan kopi"
+        self.assertEqual(
+            parse_order(transcript),
+            [{"item": "kopi", "quantity": 1}],
+        )
+        self.assertEqual(
+            transcript_segments(transcript),
+            [
+                {"text": "nasi goreng gajadi aja", "intent": "remove_all"},
+                {"text": "kopi", "intent": "add"},
+            ],
+        )
+
+    def test_prefix_cancellation_does_not_duplicate_quantity_or_modifier_in_segments(self):
+        self.assertEqual(
+            transcript_segments("gajadi dua nasi goreng"),
+            [{"text": "gajadi 2 nasi goreng", "intent": "remove_all"}],
+        )
+        self.assertEqual(
+            transcript_segments("gajadi dua aja nasi goreng"),
+            [{"text": "gajadi 2 aja nasi goreng", "intent": "remove_all"}],
+        )
+        self.assertEqual(
+            transcript_segments("nasi goreng gajadi dua kopi"),
+            [
+                {"text": "nasi goreng", "intent": "add"},
+                {"text": "gajadi 2 kopi", "intent": "remove_all"},
+            ],
+        )
+
+    def test_trailing_cancel_aja_followed_by_next_item_exact_quantity(self):
+        transcript = "nasi goreng gajadi aja dua aja kopi"
+        self.assertEqual(
+            parse_order(transcript),
+            [{"item": "kopi", "quantity": 2}],
+        )
+        self.assertEqual(
+            transcript_segments(transcript),
+            [
+                {"text": "nasi goreng gajadi aja", "intent": "remove_all"},
+                {"text": "2 aja kopi", "intent": "set_exact"},
+            ],
+        )
+
+    def test_next_item_exact_modifier_does_not_flip_prefix_cancellation(self):
+        transcript = "nasi goreng 2 aja gajadi 3 aja ayam geprek"
+        self.assertEqual(
+            parse_order(transcript),
+            [{"item": "nasi goreng", "quantity": 2}],
+        )
+        self.assertEqual(
+            transcript_segments(transcript),
+            [
+                {"text": "nasi goreng 2 aja", "intent": "set_exact"},
+                {"text": "gajadi 3 aja ayam geprek", "intent": "remove_all"},
+            ],
+        )
+        self.assertEqual(
+            parse_order("lima nasi goreng gajadi dua aja kopi"),
+            [{"item": "nasi goreng", "quantity": 5}],
+        )
+        self.assertEqual(
+            transcript_segments("lima nasi goreng gajadi dua aja kopi"),
+            [
+                {"text": "5 nasi goreng", "intent": "add"},
+                {"text": "gajadi 2 aja kopi", "intent": "remove_all"},
+            ],
+        )
+
+    def test_post_cancellation_aja_does_not_force_set_exact_on_previous_item(self):
+        self.assertEqual(
+            parse_order("lima nasi goreng, nasi goreng gajadi dua aja kopi"),
+            [{"item": "nasi goreng", "quantity": 6}],
+        )
+        self.assertEqual(
+            transcript_segments("nasi goreng gajadi dua aja kopi"),
+            [
+                {"text": "nasi goreng", "intent": "add"},
+                {"text": "gajadi 2 aja kopi", "intent": "remove_all"},
+            ],
+        )
+        self.assertEqual(
+            parse_order("lima nasi goreng, nasi goreng 2 gajadi 3 aja kopi"),
+            [{"item": "nasi goreng", "quantity": 7}],
+        )
+        self.assertEqual(
+            transcript_segments("nasi goreng 2 gajadi 3 aja kopi"),
+            [
+                {"text": "nasi goreng 2", "intent": "add"},
+                {"text": "gajadi 3 aja kopi", "intent": "remove_all"},
+            ],
+        )
+
+    def test_pre_item_kurang_decrements_and_emits_decrement_bubble(self):
+        self.assertEqual(parse_order("kurang satu bakso"), [])
+        self.assertEqual(
+            transcript_segments("kurang satu bakso"),
+            [{"text": "kurang 1 bakso", "intent": "decrement"}],
+        )
+        self.assertEqual(
+            parse_order("nasi goreng tiga, kurang satu nasi goreng"),
+            [{"item": "nasi goreng", "quantity": 2}],
+        )
+        self.assertEqual(
+            parse_order("empat bakso kurang satu bakso"),
+            [{"item": "bakso", "quantity": 3}],
+        )
+        self.assertEqual(
+            transcript_segments("empat bakso kurang satu bakso"),
+            [
+                {"text": "4 bakso", "intent": "add"},
+                {"text": "kurang 1 bakso", "intent": "decrement"},
+            ],
+        )
+        self.assertEqual(
+            parse_order("empat bakso, kurang bakso"),
+            [{"item": "bakso", "quantity": 3}],
+        )
+        self.assertEqual(
+            transcript_segments("empat bakso, kurang bakso"),
+            [
+                {"text": "4 bakso", "intent": "add"},
+                {"text": "kurang bakso", "intent": "decrement"},
+            ],
+        )
+
+    def test_inline_shorthand_keeps_aja_and_bare_makan_is_not_snapped(self):
+        self.assertEqual(
+            parse_order("st2 aja"),
+            [{"item": "es teh", "quantity": 2}],
+        )
+        self.assertEqual(
+            transcript_segments("st2 aja"),
+            [{"text": "es teh 2 aja", "intent": "set_exact"}],
+        )
+        self.assertEqual(
+            snap_transcript("aku mau makan siang nasi goreng satu ya"),
+            "nasi goreng 1 ya",
+        )
+        self.assertEqual(
+            snap_transcript("nasi goreng satu makan sini"),
+            "nasi goreng 1 makan sini",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
