@@ -68,6 +68,20 @@ class TranscriptionConfigTests(unittest.TestCase):
         self.assertTrue(all(item in options["hotwords"] for item in ORDER_MODIFIERS))
         self.assertTrue(all(item in options["initial_prompt"] for item in MENU_ITEMS))
 
+    def test_transcribe_drops_initial_prompt_echo(self):
+        model = Mock()
+        model.transcribe.side_effect = [
+            ([SimpleNamespace(text=app.ASR_INITIAL_PROMPT)], None),
+            ([SimpleNamespace(text="Kata pesanan, kata pesanan, jauh,")], None),
+            ([SimpleNamespace(text="dua nasi goreng dan satu es teh")], None),
+        ]
+        audio = np.zeros(16_000, dtype=np.float32)
+
+        with patch("app.load_model", return_value=model):
+            self.assertEqual(app.transcribe(audio)[0], "")
+            self.assertEqual(app.transcribe(audio)[0], "")
+            self.assertEqual(app.transcribe(audio)[0], "dua nasi goreng dan satu es teh")
+
 
 class StreamingEndpointTests(unittest.TestCase):
     def test_menu_endpoint_uses_the_canonical_menu(self):

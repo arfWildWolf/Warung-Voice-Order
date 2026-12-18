@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import time
 from pathlib import Path
 
@@ -49,6 +50,21 @@ ASR_INITIAL_PROMPT = (
     + ", ".join(ORDER_MODIFIERS)
     + "."
 )
+_PROMPT_TOKENS = re.findall(r"[a-z0-9]+", ASR_INITIAL_PROMPT.casefold())
+_PROMPT_SIXGRAMS = {
+    tuple(_PROMPT_TOKENS[index : index + 6])
+    for index in range(max(0, len(_PROMPT_TOKENS) - 5))
+}
+
+
+def _is_prompt_echo(text: str) -> bool:
+    tokens = re.findall(r"[a-z0-9]+", text.casefold())
+    if len(tokens) >= 6:
+        for index in range(len(tokens) - 5):
+            if tuple(tokens[index : index + 6]) in _PROMPT_SIXGRAMS:
+                return True
+    joined = " ".join(tokens)
+    return "pesanan warung" in joined or "kata pesanan" in joined
 ROOT = Path(__file__).parent
 LIVE_WINDOW_SAMPLES = LIVE_WINDOW_SECONDS * SAMPLE_RATE
 
@@ -101,6 +117,8 @@ def transcribe(audio: np.ndarray, final: bool = False) -> tuple[str, float]:
         initial_prompt=ASR_INITIAL_PROMPT,
     )
     text = " ".join(segment.text.strip() for segment in segments).strip()
+    if _is_prompt_echo(text):
+        text = ""
     return text, time.perf_counter() - started
 
 
@@ -146,7 +164,9 @@ async def get_benchmarks():
         for json_file in sorted(directory.glob("*.json")):
             try:
                 data = json.loads(json_file.read_text(encoding="utf-8"))
-                if isinstance(data, dict) and "model" in data:
+                if isinstance(data, dict) and all(
+                    key in data for key in ("model", "wer", "cer", "rtf", "samples")
+                ):
                     models.append(data)
             except (OSError, json.JSONDecodeError):
                 continue
@@ -392,6 +412,8 @@ async def transcribe_stream(websocket: WebSocket):
     try:
         while True:
             message = await websocket.receive()
+            if message.get("type") == "websocket.disconnect":
+                return
             if message.get("bytes") is not None:
                 raw_bytes = message["bytes"]
                 if len(raw_bytes) % 2 != 0:

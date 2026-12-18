@@ -183,6 +183,44 @@ class TelemetryTests(unittest.TestCase):
         self.assertEqual(body["models"][0]["model"], app.FINAL_MODEL_NAME)
         self.assertEqual(body["pending"], [])
 
+    def test_benchmarks_endpoint_ignores_non_wer_benchmark_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            bench_dir = Path(directory)
+            (bench_dir / "fleurs-base.json").write_text(
+                json.dumps(
+                    {
+                        "model": "base",
+                        "samples": 8,
+                        "wer": 0.3252,
+                        "cer": 0.1122,
+                        "substitutions": 35,
+                        "deletions": 1,
+                        "insertions": 4,
+                        "mean_inference_seconds": 0.601,
+                        "rtf": 0.06,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (bench_dir / "live-window-latency.json").write_text(
+                json.dumps(
+                    {
+                        "benchmark_type": "live_window_latency",
+                        "model": "base",
+                        "speech_window_count": 20,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with patch("app.benchmarks_dir", return_value=bench_dir):
+                client = TestClient(app.app)
+                response = client.get("/api/benchmarks")
+
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(len(body["models"]), 1)
+        self.assertEqual(body["models"][0]["model"], "base")
+
     def test_load_evaluations_skips_corrupted_jsonl_lines(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "metrics.jsonl"
