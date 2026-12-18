@@ -19,7 +19,6 @@ const referenceElement = document.querySelector("#reference-transcript");
 const evaluationMessage = document.querySelector("#evaluation-message");
 const evalExportMessage = document.querySelector("#eval-export-message");
 const saveEvaluationButton = document.querySelector("#save-evaluation");
-const exportMetricsButton = document.querySelector("#export-metrics");
 const exportMetricsEvalButton = document.querySelector("#export-metrics-eval");
 const refreshEvalButton = document.querySelector("#refresh-eval-button");
 const levelMeter = document.querySelector("#level-meter");
@@ -35,6 +34,7 @@ const viewSections = {
 };
 
 const kpiBenchCount = document.querySelector("#kpi-bench-count");
+const kpiBenchNote = document.querySelector('[data-i18n="kpiBenchNote"]');
 const kpiBestWer = document.querySelector("#kpi-best-wer");
 const kpiBestWerModel = document.querySelector("#kpi-best-wer-model");
 const kpiFastestTime = document.querySelector("#kpi-fastest-time");
@@ -48,11 +48,15 @@ const runtimeConfigList = document.querySelector("#runtime-config-list");
 
 const TRANSLATIONS = {
   en: {
+    skipToMain: "Skip to main content",
+    navAriaLabel: "Workspace views",
+    langAriaLabel: "Interface language",
+    benchCaption: "Local Whisper model benchmark comparison",
+    telemetryCaption: "Saved live session evaluation records",
     brandSubtitle: "Local Indonesian ASR · On-device",
     navLive: "Live Order",
     navEval: "Evaluation & Benchmarks",
     navSystem: "System & Guide",
-    offlineBadge: "On-device AI",
     themeLabel: "Theme",
     switchToLight: "Switch to light theme",
     switchToDark: "Switch to dark theme",
@@ -164,7 +168,6 @@ const TRANSLATIONS = {
     intentDecrement: "DECREMENT",
     intentPartial: "LISTENING / PARTIAL",
     statusMeasured: "Measured",
-    statusPendingDownload: "Pending download",
     enterRefPrompt: "Enter a reference transcript to calculate WER.",
     savedPrefix: "Saved · WER",
     exportedMsg: "Telemetry exported.",
@@ -173,7 +176,8 @@ const TRANSLATIONS = {
     rtfBarTitle: "Real-Time Factor · < 1.0 faster than real time",
     noBenchData: "No local benchmark JSON files found yet.",
     meanWerLabel: "Mean WER",
-    pendingDownloadShort: "Pending (final default)",
+    kpiBenchPrefix: "Local FLEURS id_id",
+    samplesUnit: "samples",
     loadingBench: "Loading benchmark data…",
     errRecognition: "Recognition error",
     errSaveMetrics: "Could not save metrics",
@@ -189,11 +193,15 @@ const TRANSLATIONS = {
     ariaRemove: "Remove",
   },
   id: {
+    skipToMain: "Lompat ke konten utama",
+    navAriaLabel: "Tampilan ruang kerja",
+    langAriaLabel: "Bahasa antarmuka",
+    benchCaption: "Perbandingan tolok ukur model Whisper lokal",
+    telemetryCaption: "Riwayat evaluasi sesi langsung tersimpan",
     brandSubtitle: "ASR Bahasa Indonesia Lokal · Di Perangkat",
     navLive: "Pesanan Langsung",
     navEval: "Evaluasi & Tolok Ukur",
     navSystem: "Sistem & Panduan",
-    offlineBadge: "AI Lokal",
     themeLabel: "Tema",
     switchToLight: "Ubah ke tema terang",
     switchToDark: "Ubah ke tema gelap",
@@ -305,7 +313,6 @@ const TRANSLATIONS = {
     intentDecrement: "KURANG",
     intentPartial: "MENDENGARKAN / PARSIAL",
     statusMeasured: "Terukur",
-    statusPendingDownload: "Menunggu unduhan",
     enterRefPrompt: "Masukkan transkrip referensi untuk menghitung WER.",
     savedPrefix: "Tersimpan · WER",
     exportedMsg: "Telemetri berhasil diekspor.",
@@ -314,7 +321,8 @@ const TRANSLATIONS = {
     rtfBarTitle: "Real-Time Factor · < 1,0 lebih cepat dari waktu nyata",
     noBenchData: "Belum ada berkas JSON tolok ukur lokal.",
     meanWerLabel: "Rata-rata WER",
-    pendingDownloadShort: "Menunggu (bawaan final)",
+    kpiBenchPrefix: "FLEURS id_id lokal",
+    samplesUnit: "sampel",
     loadingBench: "Memuat data tolok ukur…",
     errRecognition: "Galat pengenalan ucapan",
     errSaveMetrics: "Gagal menyimpan metrik",
@@ -483,6 +491,10 @@ function applyTranslations() {
   for (const node of document.querySelectorAll("[data-i18n-placeholder]")) {
     const key = node.dataset.i18nPlaceholder;
     if (key) node.placeholder = t(key);
+  }
+  for (const node of document.querySelectorAll("[data-i18n-aria-label]")) {
+    const key = node.dataset.i18nAriaLabel;
+    if (key) node.setAttribute("aria-label", t(key));
   }
   setStatus(currentStatusKey, currentStatusState);
   setMessage(currentMessageKey, currentMessageDetail);
@@ -780,8 +792,11 @@ function renderBenchmarks(payload) {
 
   kpiBenchCount.textContent = String(models.length);
   if (models.length) {
+    if (kpiBenchNote && typeof models[0].samples === "number") {
+      kpiBenchNote.textContent = `${t("kpiBenchPrefix")} (${models[0].samples} ${t("samplesUnit")})`;
+    }
     const bestWer = models.reduce((best, item) => (item.wer < best.wer ? item : best), models[0]);
-    kpiBestWer.textContent = `${(bestWer.wer * 100).toFixed(1)}%`;
+    kpiBestWer.textContent = `${(bestWer.wer * 100).toFixed(2)}%`;
     kpiBestWerModel.textContent = bestWer.model;
 
     const fastest = models.reduce(
@@ -789,7 +804,7 @@ function renderBenchmarks(payload) {
       models[0],
     );
     kpiFastestTime.textContent = `${fastest.mean_inference_seconds.toFixed(2)} s`;
-    kpiFastestModel.textContent = `${fastest.model} · RTF ${fastest.rtf.toFixed(3)}`;
+    kpiFastestModel.textContent = `${fastest.model} · RTF ${fastest.rtf.toFixed(4)}`;
   } else {
     kpiBestWer.textContent = "—";
     kpiBestWerModel.textContent = "—";
@@ -1210,8 +1225,13 @@ async function startRecording() {
       if (isRecording) {
         finishRecording(false);
       } else {
+        const wasFinalizing = isFinalizing;
         isFinalizing = false;
         recordButton.disabled = isStarting;
+        if (wasFinalizing && !finalResult && currentStatusState !== "error") {
+          setStatus("statusConnectionError", "error");
+          setMessage("errWsConnect");
+        }
         renderOrder(currentOrder);
         syncClearButtonState();
       }
@@ -1291,7 +1311,14 @@ async function finishRecording(sendStop = true) {
     const activeWorklet = worklet;
     if (wasRecording) {
       await new Promise((resolve) => {
-        resolveWorkletFlush = resolve;
+        const timer = setTimeout(() => {
+          resolveWorkletFlush = null;
+          resolve();
+        }, 300);
+        resolveWorkletFlush = () => {
+          clearTimeout(timer);
+          resolve();
+        };
         activeWorklet.port.postMessage({ type: "flush" });
       });
     }
@@ -1418,9 +1445,6 @@ saveEvaluationButton.addEventListener("click", () => {
   });
 });
 
-if (exportMetricsButton) {
-  exportMetricsButton.addEventListener("click", () => exportTelemetryJsonl(evaluationMessage));
-}
 if (exportMetricsEvalButton) {
   exportMetricsEvalButton.addEventListener("click", () => exportTelemetryJsonl(evalExportMessage));
 }

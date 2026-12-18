@@ -69,11 +69,20 @@ def load_model(final: bool = False):
     if model_name not in _models:
         from faster_whisper import WhisperModel
 
-        _models[model_name] = WhisperModel(
-            model_name,
-            device=os.getenv("ASR_DEVICE", "cpu"),
-            compute_type="int8",
-        )
+        device = os.getenv("ASR_DEVICE", "cpu")
+        try:
+            _models[model_name] = WhisperModel(
+                model_name,
+                device=device,
+                compute_type="int8",
+                local_files_only=True,
+            )
+        except Exception:
+            _models[model_name] = WhisperModel(
+                model_name,
+                device=device,
+                compute_type="int8",
+            )
     return _models[model_name]
 
 

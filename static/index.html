@@ -19,6 +19,7 @@
     <link rel="stylesheet" href="/static/styles.css">
   </head>
   <body>
+    <a href="#main-content" class="skip-link" data-i18n="skipToMain">Skip to main content</a>
     <div class="app-shell">
       <header class="app-header">
         <div class="brand-lockup">
@@ -35,14 +36,14 @@
           </div>
         </div>
 
-        <nav class="primary-nav" aria-label="Workspace views">
+        <nav class="primary-nav" aria-label="Workspace views" data-i18n-aria-label="navAriaLabel">
           <button type="button" class="nav-link" data-view="live" aria-current="page" data-i18n="navLive">Live Order</button>
           <button type="button" class="nav-link" data-view="evaluation" data-i18n="navEval">Evaluation &amp; Benchmarks</button>
           <button type="button" class="nav-link" data-view="system" data-i18n="navSystem">System &amp; Guide</button>
         </nav>
 
         <div class="header-controls">
-          <div class="lang-switch" role="group" aria-label="Interface language">
+          <div class="lang-switch" role="group" aria-label="Interface language" data-i18n-aria-label="langAriaLabel">
             <button type="button" class="lang-btn" data-lang="en" aria-pressed="true">EN</button>
             <button type="button" class="lang-btn" data-lang="id" aria-pressed="false">ID</button>
           </div>
@@ -55,12 +56,12 @@
               <span aria-hidden="true">☾</span>
               <span class="sr-only" data-i18n="switchToDark">Switch to dark theme</span>
             </span>
-            <span id="theme-label" class="theme-label" data-i18n="themeLabel">Theme</span>
+            <span id="theme-label" class="theme-label" aria-hidden="true" data-i18n="themeLabel">Theme</span>
           </button>
         </div>
       </header>
 
-      <main class="views-root">
+      <main id="main-content" class="views-root" tabindex="-1">
         <section id="view-live" class="view-section">
           <div class="bento-grid bento-live">
             <article class="bento-tile tile-capture">
@@ -102,7 +103,7 @@
 
               <p class="tile-hint" data-i18n="orderHint">Cart updates after a short speech pause. Adjust quantities manually or confirm before serving.</p>
 
-              <ul id="order-list" class="order-list">
+              <ul id="order-list" class="order-list" role="list">
                 <li class="empty-order" data-i18n="emptyOrder">Waiting for recognized menu items</li>
               </ul>
 
@@ -117,7 +118,7 @@
 
               <div id="confirmed-history-wrap" class="confirmed-history" hidden>
                 <p class="section-label" data-i18n="confirmedOrdersEyebrow">Confirmed tickets</p>
-                <ul id="confirmed-orders-list" class="confirmed-list"></ul>
+                <ul id="confirmed-orders-list" class="confirmed-list" role="list"></ul>
               </div>
             </article>
 
@@ -186,7 +187,7 @@
               <p class="tile-hint" data-i18n="benchTableHint">Measured on CPU with int8, beam_size=1, best_of=1, vad_filter=True, condition_on_previous_text=False. Normalization: lowercase, no punctuation, collapsed spaces.</p>
               <div tabindex="0" role="region" aria-labelledby="bench-table-caption" class="table-wrapper">
                 <table id="benchmark-table" class="data-table">
-                  <caption id="bench-table-caption" class="sr-only">Local Whisper model benchmark comparison</caption>
+                  <caption id="bench-table-caption" class="sr-only" data-i18n="benchCaption">Local Whisper model benchmark comparison</caption>
                   <thead>
                     <tr>
                       <th scope="col" data-i18n="colModel">Model</th>
@@ -247,7 +248,7 @@
               <p id="eval-export-message" class="inline-feedback" aria-live="polite"></p>
               <div tabindex="0" role="region" aria-labelledby="telemetry-table-caption" class="table-wrapper">
                 <table id="telemetry-table" class="data-table">
-                  <caption id="telemetry-table-caption" class="sr-only">Saved live session evaluation records</caption>
+                  <caption id="telemetry-table-caption" class="sr-only" data-i18n="telemetryCaption">Saved live session evaluation records</caption>
                   <thead>
                     <tr>
                       <th scope="col" data-i18n="colSession">Session</th>
@@ -276,7 +277,7 @@
                   <span class="tile-meta" data-i18n="onDevice100">100% On-device · Zero cloud ASR</span>
                 </div>
               </header>
-              <ol class="pipeline-steps">
+              <ol class="pipeline-steps" role="list">
                 <li>
                   <strong data-i18n="step1Title">Browser AudioWorklet</strong>
                   <span data-i18n="step1Desc">Captures native microphone rate and resamples to 16 kHz mono float32 in-worklet for Chrome, Edge, and Firefox.</span>

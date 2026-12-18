@@ -28,6 +28,24 @@ class TranscriptionConfigTests(unittest.TestCase):
             whisper_model.call_args.kwargs["compute_type"],
             "int8",
         )
+        self.assertTrue(whisper_model.call_args.kwargs["local_files_only"])
+
+    def test_load_model_falls_back_to_download_when_not_cached_locally(self):
+        downloaded_model = object()
+        whisper_model = Mock(
+            side_effect=[FileNotFoundError("not cached"), downloaded_model]
+        )
+        with patch("app._models", {}):
+            with patch.dict(
+                sys.modules,
+                {"faster_whisper": SimpleNamespace(WhisperModel=whisper_model)},
+            ):
+                model = app.load_model()
+
+        self.assertIs(model, downloaded_model)
+        self.assertEqual(whisper_model.call_count, 2)
+        self.assertTrue(whisper_model.call_args_list[0].kwargs["local_files_only"])
+        self.assertNotIn("local_files_only", whisper_model.call_args_list[1].kwargs)
 
     def test_uses_indonesian_vad_and_menu_derived_prompts(self):
         model = Mock()
