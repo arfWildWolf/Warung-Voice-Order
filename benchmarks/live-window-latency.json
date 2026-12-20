@@ -1,0 +1,703 @@
+{
+  "benchmark_type": "live_window_latency",
+  "model": "base",
+  "device": "cpu",
+  "compute_type": "int8",
+  "manifest": "data/fleurs-id/references.csv",
+  "menu_prompt": true,
+  "hotwords_count": 18,
+  "initial_prompt": "Pesanan warung dalam bahasa Indonesia. Menu: nasi goreng, mie goreng, ayam geprek, sate ayam, bakso, soto ayam, es teh, teh tawar, kopi, air mineral. Kata pesanan: gajadi, kurang, aja, doang, bungkus, makan sini, batal, cancel.",
+  "chunk_interval_seconds": 0.75,
+  "live_window_cap_seconds": 5,
+  "vad_pause_seconds": 0.6,
+  "evaluated_at": "2026-12-20T15:05:21.108288+00:00",
+  "clip_count": 4,
+  "windows_per_clip": 6,
+  "total_windows": 24,
+  "repeats_per_window": 3,
+  "model_load_seconds": 0.7614,
+  "speech_windows": {
+    "count": 22,
+    "runs_count": 66,
+    "window_mean_stats_seconds": {
+      "mean": 0.7783,
+      "median": 0.6082,
+      "p95": 1.1594,
+      "min": 0.4542,
+      "max": 3.6028
+    },
+    "all_runs_stats_seconds": {
+      "mean": 0.7783,
+      "median": 0.5922,
+      "p95": 1.3137,
+      "min": 0.4386,
+      "max": 4.4595
+    },
+    "vad_runs_stats_seconds": {
+      "mean": 0.0054,
+      "median": 0.0043,
+      "p95": 0.0068,
+      "min": 0.0013,
+      "max": 0.08
+    },
+    "asr_runs_stats_seconds": {
+      "mean": 0.7729,
+      "median": 0.5874,
+      "p95": 1.3101,
+      "min": 0.4353,
+      "max": 4.4582
+    },
+    "windows_over_chunk_interval": 4,
+    "runs_over_chunk_interval": 12,
+    "peak_window": {
+      "audio_path": "sample-0003.wav",
+      "window_seconds": 0.75,
+      "mean_total_seconds": 3.6028,
+      "max_total_seconds": 4.4595
+    }
+  },
+  "silence_windows": {
+    "count": 2,
+    "runs_count": 6,
+    "vad_only_window_mean_stats_seconds": {
+      "mean": 0.0012,
+      "median": 0.0012,
+      "p95": 0.0012,
+      "min": 0.0011,
+      "max": 0.0012
+    },
+    "vad_only_runs_stats_seconds": {
+      "mean": 0.0012,
+      "median": 0.0011,
+      "p95": 0.0014,
+      "min": 0.001,
+      "max": 0.0014
+    }
+  },
+  "windows": [
+    {
+      "audio_path": "sample-0001.wav",
+      "window_seconds": 0.75,
+      "has_speech": true,
+      "pause_detected": false,
+      "mean_vad_seconds": 0.0279,
+      "mean_asr_seconds": 1.1325,
+      "mean_total_seconds": 1.1604,
+      "max_total_seconds": 1.281,
+      "vad_runs_seconds": [
+        0.08,
+        0.0021,
+        0.0015
+      ],
+      "asr_runs_seconds": [
+        1.1188,
+        1.2789,
+        0.9998
+      ],
+      "total_runs_seconds": [
+        1.1988,
+        1.281,
+        1.0013
+      ],
+      "hypothesis_preview": "Di..."
+    },
+    {
+      "audio_path": "sample-0001.wav",
+      "window_seconds": 1.5,
+      "has_speech": true,
+      "pause_detected": false,
+      "mean_vad_seconds": 0.0024,
+      "mean_asr_seconds": 0.5341,
+      "mean_total_seconds": 0.5365,
+      "max_total_seconds": 0.5892,
+      "vad_runs_seconds": [
+        0.0024,
+        0.0025,
+        0.0023
+      ],
+      "asr_runs_seconds": [
+        0.5868,
+        0.5,
+        0.5156
+      ],
+      "total_runs_seconds": [
+        0.5892,
+        0.5025,
+        0.5178
+      ],
+      "hypothesis_preview": "Tim, tim, firtua."
+    },
+    {
+      "audio_path": "sample-0001.wav",
+      "window_seconds": 2.25,
+      "has_speech": true,
+      "pause_detected": false,
+      "mean_vad_seconds": 0.0037,
+      "mean_asr_seconds": 0.5582,
+      "mean_total_seconds": 0.5619,
+      "max_total_seconds": 0.582,
+      "vad_runs_seconds": [
+        0.0034,
+        0.0041,
+        0.0035
+      ],
+      "asr_runs_seconds": [
+        0.5786,
+        0.552,
+        0.5441
+      ],
+      "total_runs_seconds": [
+        0.582,
+        0.5561,
+        0.5476
+      ],
+      "hypothesis_preview": "Tim, Tim, virtual, memiliki status"
+    },
+    {
+      "audio_path": "sample-0001.wav",
+      "window_seconds": 3.0,
+      "has_speech": true,
+      "pause_detected": false,
+      "mean_vad_seconds": 0.0047,
+      "mean_asr_seconds": 0.6528,
+      "mean_total_seconds": 0.6575,
+      "max_total_seconds": 0.7432,
+      "vad_runs_seconds": [
+        0.005,
+        0.0049,
+        0.0042
+      ],
+      "asr_runs_seconds": [
+        0.7382,
+        0.6644,
+        0.5558
+      ],
+      "total_runs_seconds": [
+        0.7432,
+        0.6693,
+        0.56
+      ],
+      "hypothesis_preview": "Tim Tim virtual memiliki standard ke umgulan."
+    },
+    {
+      "audio_path": "sample-0001.wav",
+      "window_seconds": 3.75,
+      "has_speech": true,
+      "pause_detected": false,
+      "mean_vad_seconds": 0.0052,
+      "mean_asr_seconds": 0.5764,
+      "mean_total_seconds": 0.5816,
+      "max_total_seconds": 0.5989,
+      "vad_runs_seconds": [
+        0.0052,
+        0.0053,
+        0.005
+      ],
+      "asr_runs_seconds": [
+        0.5632,
+        0.5722,
+        0.5938
+      ],
+      "total_runs_seconds": [
+        0.5684,
+        0.5774,
+        0.5989
+      ],
+      "hypothesis_preview": "Tim Tim virtual memiliki standard keunggulan yang sama dengan"
+    },
+    {
+      "audio_path": "sample-0001.wav",
+      "window_seconds": 4.5,
+      "has_speech": true,
+      "pause_detected": false,
+      "mean_vad_seconds": 0.0063,
+      "mean_asr_seconds": 0.6037,
+      "mean_total_seconds": 0.61,
+      "max_total_seconds": 0.628,
+      "vad_runs_seconds": [
+        0.0061,
+        0.006,
+        0.0068
+      ],
+      "asr_runs_seconds": [
+        0.6219,
+        0.5856,
+        0.6037
+      ],
+      "total_runs_seconds": [
+        0.628,
+        0.5916,
+        0.6104
+      ],
+      "hypothesis_preview": "Tim Tim virtual memiliki standard keunggulan yang sama dengan Tim Confensi."
+    },
+    {
+      "audio_path": "sample-0002.wav",
+      "window_seconds": 0.75,
+      "has_speech": false,
+      "pause_detected": false,
+      "mean_vad_seconds": 0.0011,
+      "mean_asr_seconds": 0.0,
+      "mean_total_seconds": 0.0011,
+      "max_total_seconds": 0.0013,
+      "vad_runs_seconds": [
+        0.0013,
+        0.0011,
+        0.001
+      ],
+      "asr_runs_seconds": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "total_runs_seconds": [
+        0.0013,
+        0.0011,
+        0.001
+      ],
+      "hypothesis_preview": ""
+    },
+    {
+      "audio_path": "sample-0002.wav",
+      "window_seconds": 1.5,
+      "has_speech": true,
+      "pause_detected": false,
+      "mean_vad_seconds": 0.0022,
+      "mean_asr_seconds": 0.9695,
+      "mean_total_seconds": 0.9717,
+      "max_total_seconds": 1.0711,
+      "vad_runs_seconds": [
+        0.002,
+        0.0023,
+        0.0024
+      ],
+      "asr_runs_seconds": [
+        0.9344,
+        0.9054,
+        1.0687
+      ],
+      "total_runs_seconds": [
+        0.9363,
+        0.9077,
+        1.0711
+      ],
+      "hypothesis_preview": "Saga rasa..."
+    },
+    {
+      "audio_path": "sample-0002.wav",
+      "window_seconds": 2.25,
+      "has_speech": true,
+      "pause_detected": false,
+      "mean_vad_seconds": 0.0044,
+      "mean_asr_seconds": 1.1359,
+      "mean_total_seconds": 1.1403,
+      "max_total_seconds": 1.3246,
+      "vad_runs_seconds": [
+        0.0033,
+        0.0041,
+        0.0059
+      ],
+      "asr_runs_seconds": [
+        1.2102,
+        1.3205,
+        0.877
+      ],
+      "total_runs_seconds": [
+        1.2135,
+        1.3246,
+        0.8829
+      ],
+      "hypothesis_preview": "Segera satalah promosional."
+    },
+    {
+      "audio_path": "sample-0002.wav",
+      "window_seconds": 3.0,
+      "has_speech": true,
+      "pause_detected": false,
+      "mean_vad_seconds": 0.0042,
+      "mean_asr_seconds": 0.6295,
+      "mean_total_seconds": 0.6337,
+      "max_total_seconds": 0.6483,
+      "vad_runs_seconds": [
+        0.0042,
+        0.0042,
+        0.0041
+      ],
+      "asr_runs_seconds": [
+        0.6441,
+        0.636,
+        0.6084
+      ],
+      "total_runs_seconds": [
+        0.6483,
+        0.6403,
+        0.6125
+      ],
+      "hypothesis_preview": "Segara setelah promosuhan pecah,"
+    },
+    {
+      "audio_path": "sample-0002.wav",
+      "window_seconds": 3.75,
+      "has_speech": true,
+      "pause_detected": false,
+      "mean_vad_seconds": 0.0052,
+      "mean_asr_seconds": 0.6024,
+      "mean_total_seconds": 0.6076,
+      "max_total_seconds": 0.6404,
+      "vad_runs_seconds": [
+        0.0051,
+        0.0055,
+        0.005
+      ],
+      "asr_runs_seconds": [
+        0.6353,
+        0.586,
+        0.5858
+      ],
+      "total_runs_seconds": [
+        0.6404,
+        0.5915,
+        0.5908
+      ],
+      "hypothesis_preview": "Segara setelah promosuhan pecah, Britann."
+    },
+    {
+      "audio_path": "sample-0002.wav",
+      "window_seconds": 4.5,
+      "has_speech": true,
+      "pause_detected": false,
+      "mean_vad_seconds": 0.0064,
+      "mean_asr_seconds": 0.643,
+      "mean_total_seconds": 0.6493,
+      "max_total_seconds": 0.6622,
+      "vad_runs_seconds": [
+        0.006,
+        0.0062,
+        0.007
+      ],
+      "asr_runs_seconds": [
+        0.6384,
+        0.656,
+        0.6345
+      ],
+      "total_runs_seconds": [
+        0.6444,
+        0.6622,
+        0.6414
+      ],
+      "hypothesis_preview": "Segara setelah promosuhan pecah, Britanya memulai"
+    },
+    {
+      "audio_path": "sample-0003.wav",
+      "window_seconds": 0.75,
+      "has_speech": true,
+      "pause_detected": false,
+      "mean_vad_seconds": 0.0013,
+      "mean_asr_seconds": 3.6014,
+      "mean_total_seconds": 3.6028,
+      "max_total_seconds": 4.4595,
+      "vad_runs_seconds": [
+        0.0014,
+        0.0013,
+        0.0013
+      ],
+      "asr_runs_seconds": [
+        3.2213,
+        4.4582,
+        3.1248
+      ],
+      "total_runs_seconds": [
+        3.2228,
+        4.4595,
+        3.1262
+      ],
+      "hypothesis_preview": "Kata pesanan, kata pesanan, jauh,"
+    },
+    {
+      "audio_path": "sample-0003.wav",
+      "window_seconds": 1.5,
+      "has_speech": true,
+      "pause_detected": false,
+      "mean_vad_seconds": 0.0023,
+      "mean_asr_seconds": 0.4904,
+      "mean_total_seconds": 0.4927,
+      "max_total_seconds": 0.5058,
+      "vad_runs_seconds": [
+        0.0024,
+        0.0022,
+        0.0023
+      ],
+      "asr_runs_seconds": [
+        0.4886,
+        0.5036,
+        0.4789
+      ],
+      "total_runs_seconds": [
+        0.491,
+        0.5058,
+        0.4812
+      ],
+      "hypothesis_preview": "Semua."
+    },
+    {
+      "audio_path": "sample-0003.wav",
+      "window_seconds": 2.25,
+      "has_speech": true,
+      "pause_detected": false,
+      "mean_vad_seconds": 0.0033,
+      "mean_asr_seconds": 0.5487,
+      "mean_total_seconds": 0.552,
+      "max_total_seconds": 0.558,
+      "vad_runs_seconds": [
+        0.0032,
+        0.0034,
+        0.0034
+      ],
+      "asr_runs_seconds": [
+        0.5548,
+        0.5412,
+        0.55
+      ],
+      "total_runs_seconds": [
+        0.558,
+        0.5446,
+        0.5535
+      ],
+      "hypothesis_preview": "Semua, nomin,"
+    },
+    {
+      "audio_path": "sample-0003.wav",
+      "window_seconds": 3.0,
+      "has_speech": true,
+      "pause_detected": false,
+      "mean_vad_seconds": 0.0045,
+      "mean_asr_seconds": 0.6043,
+      "mean_total_seconds": 0.6088,
+      "max_total_seconds": 0.6314,
+      "vad_runs_seconds": [
+        0.0044,
+        0.0049,
+        0.0043
+      ],
+      "asr_runs_seconds": [
+        0.5978,
+        0.588,
+        0.6271
+      ],
+      "total_runs_seconds": [
+        0.6022,
+        0.5929,
+        0.6314
+      ],
+      "hypothesis_preview": "Semua nomin di sama."
+    },
+    {
+      "audio_path": "sample-0003.wav",
+      "window_seconds": 3.75,
+      "has_speech": true,
+      "pause_detected": false,
+      "mean_vad_seconds": 0.0064,
+      "mean_asr_seconds": 0.6423,
+      "mean_total_seconds": 0.6487,
+      "max_total_seconds": 0.6575,
+      "vad_runs_seconds": [
+        0.0068,
+        0.0066,
+        0.0057
+      ],
+      "asr_runs_seconds": [
+        0.6314,
+        0.6437,
+        0.6519
+      ],
+      "total_runs_seconds": [
+        0.6382,
+        0.6503,
+        0.6575
+      ],
+      "hypothesis_preview": "Semua nominah di sampen kata."
+    },
+    {
+      "audio_path": "sample-0003.wav",
+      "window_seconds": 4.5,
+      "has_speech": true,
+      "pause_detected": false,
+      "mean_vad_seconds": 0.0064,
+      "mean_asr_seconds": 0.6061,
+      "mean_total_seconds": 0.6125,
+      "max_total_seconds": 0.637,
+      "vad_runs_seconds": [
+        0.0064,
+        0.0061,
+        0.0068
+      ],
+      "asr_runs_seconds": [
+        0.599,
+        0.6309,
+        0.5883
+      ],
+      "total_runs_seconds": [
+        0.6054,
+        0.637,
+        0.5951
+      ],
+      "hypothesis_preview": "Semua nominah di sampen kata si untuk"
+    },
+    {
+      "audio_path": "sample-0004.wav",
+      "window_seconds": 0.75,
+      "has_speech": false,
+      "pause_detected": false,
+      "mean_vad_seconds": 0.0012,
+      "mean_asr_seconds": 0.0,
+      "mean_total_seconds": 0.0012,
+      "max_total_seconds": 0.0014,
+      "vad_runs_seconds": [
+        0.0014,
+        0.0011,
+        0.0011
+      ],
+      "asr_runs_seconds": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "total_runs_seconds": [
+        0.0014,
+        0.0011,
+        0.0011
+      ],
+      "hypothesis_preview": ""
+    },
+    {
+      "audio_path": "sample-0004.wav",
+      "window_seconds": 1.5,
+      "has_speech": true,
+      "pause_detected": false,
+      "mean_vad_seconds": 0.0024,
+      "mean_asr_seconds": 0.4596,
+      "mean_total_seconds": 0.462,
+      "max_total_seconds": 0.4757,
+      "vad_runs_seconds": [
+        0.0027,
+        0.0022,
+        0.0023
+      ],
+      "asr_runs_seconds": [
+        0.4515,
+        0.4538,
+        0.4734
+      ],
+      "total_runs_seconds": [
+        0.4542,
+        0.456,
+        0.4757
+      ],
+      "hypothesis_preview": "Ini."
+    },
+    {
+      "audio_path": "sample-0004.wav",
+      "window_seconds": 2.25,
+      "has_speech": true,
+      "pause_detected": false,
+      "mean_vad_seconds": 0.0035,
+      "mean_asr_seconds": 0.4506,
+      "mean_total_seconds": 0.4542,
+      "max_total_seconds": 0.4636,
+      "vad_runs_seconds": [
+        0.0036,
+        0.0037,
+        0.0033
+      ],
+      "asr_runs_seconds": [
+        0.46,
+        0.4566,
+        0.4353
+      ],
+      "total_runs_seconds": [
+        0.4636,
+        0.4603,
+        0.4386
+      ],
+      "hypothesis_preview": "Ini..."
+    },
+    {
+      "audio_path": "sample-0004.wav",
+      "window_seconds": 3.0,
+      "has_speech": true,
+      "pause_detected": false,
+      "mean_vad_seconds": 0.0042,
+      "mean_asr_seconds": 0.488,
+      "mean_total_seconds": 0.4922,
+      "max_total_seconds": 0.5174,
+      "vad_runs_seconds": [
+        0.0043,
+        0.0041,
+        0.0043
+      ],
+      "asr_runs_seconds": [
+        0.4755,
+        0.4754,
+        0.5132
+      ],
+      "total_runs_seconds": [
+        0.4798,
+        0.4794,
+        0.5174
+      ],
+      "hypothesis_preview": "Ini seperti nya."
+    },
+    {
+      "audio_path": "sample-0004.wav",
+      "window_seconds": 3.75,
+      "has_speech": true,
+      "pause_detected": false,
+      "mean_vad_seconds": 0.0055,
+      "mean_asr_seconds": 0.5381,
+      "mean_total_seconds": 0.5436,
+      "max_total_seconds": 0.5537,
+      "vad_runs_seconds": [
+        0.0053,
+        0.0055,
+        0.0056
+      ],
+      "asr_runs_seconds": [
+        0.5388,
+        0.5481,
+        0.5273
+      ],
+      "total_runs_seconds": [
+        0.5441,
+        0.5537,
+        0.5329
+      ],
+      "hypothesis_preview": "Ini, seperti nya masuk akal."
+    },
+    {
+      "audio_path": "sample-0004.wav",
+      "window_seconds": 4.5,
+      "has_speech": true,
+      "pause_detected": false,
+      "mean_vad_seconds": 0.0064,
+      "mean_asr_seconds": 0.5357,
+      "mean_total_seconds": 0.5421,
+      "max_total_seconds": 0.5529,
+      "vad_runs_seconds": [
+        0.0065,
+        0.0065,
+        0.0062
+      ],
+      "asr_runs_seconds": [
+        0.5464,
+        0.53,
+        0.5307
+      ],
+      "total_runs_seconds": [
+        0.5529,
+        0.5365,
+        0.5369
+      ],
+      "hypothesis_preview": "Ini, seperti nya masuk akal, karena..."
+    }
+  ]
+}
