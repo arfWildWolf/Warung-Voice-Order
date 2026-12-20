@@ -1,11 +1,9 @@
 # UI screenshots
 
-Place project screenshots in this folder. The README references `main_ui.png` as a placeholder for a screenshot showing the Customer order bubbles and Order draft panel.
+Locally captured screenshots of the three-view Bento Grid web UI served by `uvicorn app:app`:
 
-Suggested captures:
+- `main_ui.png`: Illustrative Live Order UI state capture showing intent-colored transcript bubbles (`ADD`, `SET EXACT`, `DECREMENT`, `REMOVE ALL`) and matching Order draft controls
+- `listening_partial.png`: Illustrative Listening state UI capture showing the active RMS level meter, dashed `LISTENING / PARTIAL` transcript bubble, and locked draft controls
+- `evaluation_telemetry.png`: Real live capture of the Evaluation & Benchmarks view reading the four measured local FLEURS (`id_id`) benchmark JSON files, accuracy/RTF bars, and empty saved session telemetry table
 
-- `main_ui.png` — live transcript bubbles and order draft
-- `listening_partial.png` — active partial bubble during speech
-- `evaluation_telemetry.png` — reference transcript and exported metrics controls
-
-Use locally captured screenshots only. Replace the README placeholder image with the matching file when available.
+Use locally captured screenshots only and regenerate after UI changes.

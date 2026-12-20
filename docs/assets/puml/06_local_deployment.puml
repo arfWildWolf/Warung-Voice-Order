@@ -1,42 +1,61 @@
 @startuml
 title Local Deployment and Speech-Recognition Data Boundary
-left to right direction
+!pragma layout smetana
+top to bottom direction
+skinparam shadowing false
+skinparam dpi 150
+skinparam packageStyle rectangle
+skinparam packageTitleAlignment center
+skinparam nodesep 78
+skinparam ranksep 64
+skinparam defaultFontSize 12
 
-actor Vendor
-node "Same workstation" as Local {
-  node "Browser (localhost)" as Browser {
+actor "Warung vendor" as Vendor
+
+node "Same local workstation (zero audio leaves device)" as Local {
+  package "Browser (localhost)" as Browser {
     artifact "Microphone capture" as Mic
-    artifact "AudioWorklet + UI" as UI
+    artifact "AudioWorklet + Bento UI\n(native -> 16 kHz PCM)" as UI
   }
 
-  node "Python process (127.0.0.1:8000)" as Server {
+  package "Python process (127.0.0.1:8000)" as Server {
     artifact "FastAPI HTTP / WebSocket" as API
-    artifact "Silero VAD" as VAD
-    artifact "faster-whisper inference" as Whisper
+    artifact "faster-whisper int8" as Whisper
+    artifact "Silero VAD (bundled ONNX)" as VAD
     artifact "RapidFuzz + cart parser" as Parser
   }
 
-  folder "Local model cache" as Cache
-  database "LocalAppData JSONL telemetry" as Metrics
-  folder "Optional local FLEURS evaluation data" as EvalData
+  package "Local filesystem" as FS {
+    folder "Model cache\n(faster-whisper)" as Cache
+    folder "Offline eval audio\n(data/fleurs-id/)" as FleursData
+    folder "Benchmarks JSON\n(benchmarks/*.json)" as BenchJSON
+    database "JSONL telemetry\n(XDG / LocalAppData)" as Metrics
+  }
 }
 
-cloud "Public model / dataset hosting\nbootstrap only" as Hosting
+cloud "Hugging Face Hub\n(bootstrap / optional eval)" as Hosting
 
-Vendor --> Mic
-Mic --> UI : PCM stays on device
-UI --> API : localhost WebSocket
-API --> VAD
-VAD --> Whisper : speech windows
-Whisper --> Parser : local hypotheses
-Parser --> UI : grounded phrases + cart
-API --> Metrics : WER + measured latency
-Hosting --> Cache : first-run model download
-Hosting --> EvalData : optional dataset fetch
+Vendor -down-> Mic : speaks\nIndonesian
+Mic -right-> UI : native\naudio
+UI <--> API : localhost WebSocket + REST
 
-note bottom of Server
-No remote speech-recognition endpoint is called.
-After model bootstrap, live recognition and order parsing
-execute locally. Dataset fetch is optional evaluation only.
-end note
+API -down-> Whisper : speech / full clip
+API -down-> VAD : <= 5 s ring
+API -down-> Parser : /api/menu, snap,\nsegment, parse
+Parser ..> API : grounded phrases\n& cart
+
+Cache -up-> Whisper : load int8\nweights
+Cache -[hidden]right-> BenchJSON
+BenchJSON -[hidden]right-> Metrics
+API -down-> BenchJSON : read JSON\nreports
+API <--> Metrics : read / append\nJSONL
+FleursData .up.> BenchJSON : evaluate.py &\nbench_live_windows.py
+
+Hosting -up-> Cache : first-run fetch\n(skip w/ HF_HUB_OFFLINE=1)
+Hosting -up-> FleursData : optional\nfetch_fleurs.py
+
+legend bottom
+  No external speech-recognition API is called. All live audio, VAD, ASR, and parsing execute locally.
+  load_model() checks local cache first; set HF_HUB_OFFLINE=1 to avoid fallback tokenizer metadata checks for medium-id.
+endlegend
 @enduml

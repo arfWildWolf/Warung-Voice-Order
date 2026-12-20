@@ -1,55 +1,61 @@
 @startuml
 title Real-Time Streaming, Commit, and Final Refinement
 autonumber
+skinparam shadowing false
+skinparam dpi 150
+skinparam maxMessageSize 220
 
 actor Vendor
-participant "Browser microphone" as Mic
-participant "AudioWorklet" as Worklet
-participant "Frontend UI" as UI
-participant "FastAPI WebSocket" as WS
-participant "Bounded ring + worker" as Worker
+participant "Browser\n(AudioWorklet + app.js)" as UI
+participant "FastAPI\nWebSocket" as WS
+participant "Inference\nworker" as Worker
 participant "Silero VAD" as VAD
-participant "Local Whisper" as ASR
-participant "Menu snapper" as Snap
-participant "Cart parser" as Cart
+participant "Whisper base\n(live)" as Live
+participant "Order parser" as Parser
+participant "Whisper medium-id\n(final)" as Final
 
-Vendor -> Mic : Speak Indonesian order
-Mic -> Worklet : PCM frames
-loop While recording (about 0.75 s chunks)
-  Worklet -> UI : Float32 audio block
-  UI -> WS : chunk id + int16 PCM
-  WS -> Worker : append, cap ring at 5 s
-  Worker -> VAD : latest ring snapshot
-  alt Speech active
-    VAD --> Worker : speech, no pause
-    Worker -> ASR : local base, int8, beam 1
-    ASR --> Worker : partial hypothesis
-    Worker -> Snap : normalize + RapidFuzz snap
-    Snap --> Worker : committed phrases + active text
-    Worker --> UI : partial bubble + latest cart
-    UI --> Vendor : render partial bubble
-  else Pause > 0.6 s or window full
-    VAD --> Worker : pause / commit boundary
-    Worker -> ASR : transcribe latest snapshot
-    ASR --> Worker : hypothesis
-    Worker -> Snap : normalize + snap menu phrases
-    Snap --> Cart : committed command segments
-    Cart --> Worker : deterministic cart JSON
-    Worker --> UI : locked bubbles + cart
-    UI --> Vendor : render committed order
+Vendor -> UI : speaks Indonesian order
+
+loop while recording, every 12,000 samples (0.75 s @ 16 kHz)
+  UI -> WS : chunk id + int16 PCM (resampled from native rate)
+  WS -> WS : append to full recording and 5 s ring
+  WS -> Worker : start worker if idle
+end
+
+group latest snapshot worker (non-starving: emits finished pass before taking newer ring)
+  Worker -> VAD : ring snapshot (<= 5 s)
+  VAD --> Worker : has_speech? pause > 0.6 s?
+  alt no speech in ring
+    Worker -> Worker : commit pending live_text, clear ring
+    Worker -> Parser : snap + segment + parse committed_text
+    Parser --> Worker : segments + cart
+    Worker --> WS : partial (has_speech=false)
+    WS --> UI : silence update (excluded from latency)
+  else speech found
+    Worker -> Live : transcribe snapshot (int8, beam=1, best_of=1, menu prompts)
+    Live --> Worker : raw partial_text
+    alt pause > 0.6 s or ring holds 5 s
+      Worker -> Worker : commit text, clear live_text & ring
+    else
+      Worker -> Worker : keep as active live_text
+    end
+    Worker -> Parser : snap(display), snap(live) or raw live_text,\nsegment + parse committed_text
+    Parser --> Worker : partial + segments + cart
+    Worker --> WS : partial (has_speech=true, bubbles, cart)
+    WS --> UI : partial JSON (latency measured on rAF)
+    UI --> Vendor : updated bubbles & draft
   end
 end
 
-Vendor -> UI : Stop recording
-UI -> Worklet : flush pending frames
-Worklet --> UI : flushed
-UI -> WS : final PCM chunk + stop
-WS -> Worker : finalize full recorded clip
-Worker -> ASR : local medium Indonesian model
-ASR --> Worker : refined final transcript
-Worker -> Snap : snap and segment final transcript
-Snap -> Cart : final order commands
-Cart --> Worker : final cart JSON
-Worker --> UI : final bubbles + transcript + cart
-UI --> Vendor : final review
+Vendor -> UI : click Stop recording
+UI -> UI : drain worklet queue (flush) + close AudioContext
+UI -> WS : last queued PCM chunk + {"type": "stop"}
+WS -> Worker : stop_requested = True
+Worker -> Final : transcribe full recording (cahya/faster-whisper-medium-id)
+Final --> Worker : final raw transcript
+Worker -> Parser : snap + segment + parse final transcript
+Parser --> Worker : final segments + cart
+Worker --> WS : final (with raw asr_text)
+WS --> UI : final JSON (enables Save metrics & Clear)
+UI --> Vendor : review, adjust, or confirm order draft
 @enduml

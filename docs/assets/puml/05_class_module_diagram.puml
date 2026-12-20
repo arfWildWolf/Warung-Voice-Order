@@ -1,8 +1,28 @@
 @startuml
 title Classes, Modules, and Dependency Direction
+!pragma layout smetana
+set namespaceSeparator none
 allowmixing
+skinparam shadowing false
+skinparam dpi 150
 skinparam packageStyle rectangle
+skinparam packageTitleAlignment right
 skinparam classAttributeIconSize 0
+skinparam nodesep 170
+skinparam ranksep 78
+skinparam defaultFontSize 12
+
+package "Browser: static/app.js" {
+  component "Browser UI functions\nloadMenu / loadBenchmarks / loadTelemetry\nrenderOrder / renderTranscriptBubbles\ncapture / WebSocket / telemetry handlers" as BrowserUI
+}
+
+package "Browser: static/pcm-worklet.js" {
+  class PcmCaptureProcessor {
+    +constructor(options)
+    +downsample(input)
+    +process(inputs)
+  }
+}
 
 package "app.py" {
   class EvaluationPayload {
@@ -11,7 +31,7 @@ package "app.py" {
     +hypothesis: str
     +chunk_latencies_seconds: list[float]
   }
-  component "FastAPI routes and functions\nload_model / transcribe\nVAD / HTTP routes / transcribe_stream" as FastAPIApplication
+  component "FastAPI routes & worker\nload_model / transcribe / VAD\n/api/menu, /api/benchmarks,\n/api/telemetry, /ws/transcribe" as FastAPIApplication
 }
 
 package "order_parser.py" {
@@ -22,27 +42,17 @@ package "order_parser.py" {
     +score: float
     +inline_quantity: int?
   }
-  component "Module functions\nnormalize / snap / segment / parse\nRapidFuzz mention and quantity helpers" as MenuGrounding
+  component "Parser functions\nnormalize / snap / segment / parse\nRapidFuzz >= 85, aliases & quantity helpers" as MenuGrounding
 }
 
 package "asr_telemetry.py" {
-  component "Module functions\ntelemetry_path / record_evaluation" as Telemetry
+  component "Telemetry functions\ncompute_wer / telemetry_path\nload_evaluations / record_evaluation" as Telemetry
 }
 
-package "Browser: static/app.js" {
-  component "Browser functions\nloadMenu / renderOrder / renderTranscriptBubbles\ncapture / WebSocket / telemetry handlers" as BrowserUI
-}
-
-package "Browser: static/pcm-worklet.js" {
-  class PcmCaptureProcessor {
-    +constructor()
-    +process(inputs)
-  }
-}
-
-FastAPIApplication ..> MenuGrounding : snap / segment / parse
-FastAPIApplication ..> Telemetry : record / export
-BrowserUI ..> PcmCaptureProcessor : receives PCM blocks
-BrowserUI ..> FastAPIApplication : HTTP + WebSocket JSON
-EvaluationPayload ..> Telemetry : validated request data
+BrowserUI ..right..> PcmCaptureProcessor : loads &\nflush /\nPCM+RMS
+BrowserUI ..down..> FastAPIApplication : HTTP + WS\nJSON
+FastAPIApplication ..down..> EvaluationPayload : validates\nPOST body
+FastAPIApplication ..down..> MenuGrounding : menu / snap /\nsegment / parse
+FastAPIApplication ..right..> Telemetry : save / list\n/ export
+MenuGrounding ..down..> MenuMention : builds /\nselects
 @enduml

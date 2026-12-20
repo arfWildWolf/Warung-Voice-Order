@@ -1,57 +1,50 @@
 @startuml
 title Audio, Grounding, and Cart Activity Flow
+skinparam shadowing false
+skinparam dpi 150
+skinparam defaultFontSize 12
 
 start
-:Capture microphone frames;
-:Accumulate about 0.75 s;
-:Send chunk id and int16 PCM;
-:Append to full-session audio;
-:Append to active live ring;
-note right
-Ring capacity is five seconds.
-The worker keeps no stale inference queue.
-end note
+:Capture native-rate microphone frames;
+:Resample to 16 kHz mono Float32 in AudioWorklet;
 
-if (Inference worker busy?) then (yes)
-  :Keep only newest ring state;
-else (no)
-  :Snapshot latest ring;
-  :Run Silero VAD;
-  if (Speech present?) then (yes)
-    :Run local faster-whisper;
-    :language=id, int8, beam_size=1;
-    :condition_on_previous_text=False;
-    :vad_filter=True, without_timestamps=True;
-    :Normalize case, punctuation, quantities,\nand Indonesian enclitics;
-    :Search 1-4 token windows with RapidFuzz;
-    if (Best menu score >= 80?) then (yes)
-      :Emit canonical menu item;
-    else (no)
-      :Discard ungrounded chatter;
-    endif
-    if (Pause > 0.6 s or ring reaches 5 s?) then (yes)
-      :Commit phrase segments;
-      :Reset active ring;
-      :Route command intent;
-      if (Cancellation?) then (REMOVE_ALL);
-      elseif (kurang + quantity?) then (DECREMENT);
-      elseif (quantity + aja / doang?) then (SET_EXACT);
-      else (ADD);
-      endif
-      :Render locked bubbles and cart;
-    else (no)
-      :Render partial bubble only;
-    endif
+repeat
+  :Accumulate ~0.75 s (12,000 samples) & send chunk_id + int16 PCM;
+  :Append to full recording and 5 s live ring;
+  note right
+    Ring caps at 80,000 samples (5 s).
+    No stale inference queue is kept.
+  end note
+
+  if (Inference worker busy?) then (yes)
+    :Keep newest ring state for next pass;
   else (no)
-    :Flush/reset silence-only ring;
+    repeat
+      :Snapshot latest ring;
+      :Run Silero VAD (0.6 s pause boundary);
+      if (Speech present?) then (yes)
+        :Run local faster-whisper base (int8)\nlanguage=id, beam_size=1, best_of=1,\nvad_filter=True, condition_on_previous_text=False,\nwithout_timestamps=True, menu hotwords & prompt;
+        if (Pause > 0.6 s or ring >= 5 s?) then (yes)
+          :Append hypothesis to committed_text;\nclear live_text & reset ring;
+        else (no)
+          :Keep hypothesis as active live_text;
+        endif
+        :Normalize case, punctuation, number words,\nand enclitics (-nya, -ya, -dong, -deh);
+        :Ground 1-4 token windows:\nRapidFuzz >= 85, exact SPEECH_ALIASES, st/st<N>;
+        :Compute committed segments & cart\n(REMOVE_ALL / DECREMENT / SET_EXACT / ADD)\n+ partial = snap(live_text) or raw live_text;
+        :Emit completed partial update (non-starving,\nhas_speech=true) & render UI;
+      else (no)
+        :Commit any pending live_text & clear ring;
+        :Emit silence update (has_speech=false,\nexcluded from live latency);
+      endif
+    repeat while (Newer chunk arrived during pass?) is (yes)
+    ->no;
   endif
-endif
+repeat while (Recording continues?) is (yes)
+->Stop clicked;
 
-if (User stops recording?) then (yes)
-  :Transcribe full recorded clip with final model;
-  :Snap, segment, parse, and render final result;
-else (no)
-  :Continue receiving audio;
-endif
+:Drain worklet queue, send final PCM chunk & stop signal;
+:Transcribe full recorded clip with final model\n(cahya/faster-whisper-medium-id, int8);
+:Snap, segment, parse, and emit final JSON\n(replaces live bubbles & Order Draft);
 stop
 @enduml
