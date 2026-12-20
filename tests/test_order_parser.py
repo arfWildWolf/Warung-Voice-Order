@@ -382,6 +382,36 @@ class ParseOrderTests(unittest.TestCase):
             ],
         )
 
+    def test_taste_kurang_does_not_decrement_the_next_item(self):
+        self.assertEqual(
+            parse_order("nasi goreng kurang pedas es teh"),
+            [
+                {"item": "nasi goreng", "quantity": 1},
+                {"item": "es teh", "quantity": 1},
+            ],
+        )
+        self.assertEqual(
+            parse_order("satu nasi goreng kurang pedas satu es teh"),
+            [
+                {"item": "nasi goreng", "quantity": 1},
+                {"item": "es teh", "quantity": 1},
+            ],
+        )
+        self.assertEqual(
+            parse_order("dua es teh kurang manis satu bakso"),
+            [
+                {"item": "es teh", "quantity": 2},
+                {"item": "bakso", "quantity": 1},
+            ],
+        )
+        self.assertEqual(
+            transcript_segments("nasi goreng kurang pedas es teh"),
+            [
+                {"text": "nasi goreng", "intent": "add"},
+                {"text": "es teh", "intent": "add"},
+            ],
+        )
+
     def test_inline_shorthand_keeps_aja_and_bare_makan_is_not_snapped(self):
         self.assertEqual(
             parse_order("st2 aja"),

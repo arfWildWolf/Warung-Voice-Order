@@ -414,14 +414,10 @@ def _pre_item_kurang_index(
 ) -> int | None:
     start = 0
     if previous_assigned_position is not None and previous_assigned_position >= previous_end:
-        start = max(start, previous_assigned_position - previous_end + 1)
+        start = previous_assigned_position - previous_end + 1
     end = len(left) if limit is None else min(limit, len(left))
-    for offset in range(start, end):
-        if left[offset] in _CONNECTORS:
-            start = offset + 1
-    for offset in range(start, end):
-        if left[offset] == "kurang":
-            return offset
+    if end - 1 >= start and left[end - 1] == "kurang":
+        return end - 1
     return None
 
 
@@ -604,6 +600,13 @@ def _transcript_clause_segments(transcript: str) -> list[dict[str, str]]:
                 phrase_tokens.append(token)
             elif _is_valid_command_at(tokens, position) and (
                 token not in _CANCELLATION_WORDS or trailing_cancel
+            ) and (
+                token != "kurang"
+                or (
+                    assigned_quantity is not None
+                    and assigned_quantity[0] >= mention.end
+                    and position < assigned_quantity[0]
+                )
             ):
                 phrase_tokens.append(token)
 
