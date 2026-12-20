@@ -97,6 +97,7 @@ The live pass defaults to multilingual `base`. The final pass defaults to `cahya
 Both passes use local `faster-whisper` with `language="id"`, `beam_size=1`, and `best_of=1`.
 They also use `vad_filter=True`, `condition_on_previous_text=False`, and `without_timestamps=True`.
 Menu items and order modifiers populate `hotwords` and `initial_prompt`.
+`transcribe()` strips prompt echoes such as `Kata pesanan` or `Pesanan warung dalam bahasa Indonesia` and keeps the rest of the hypothesis. Menu names said in menu order are not treated as echoes.
 
 The live hypothesis is normalized and grounded against `MENU_ITEMS`. Committed segments emit only canonical menu mentions and valid order commands.
 The parser handles Indonesian number words, common enclitics, joined item spellings, and supported commands.
@@ -114,7 +115,7 @@ The final pass replaces live bubbles and cart data with refined results.
 
 - **ADD** adds the stated quantity. It defaults to one.
 - **SET_EXACT** overwrites quantity when `aja` or `doang` sits next to the quantity, as in `dua nasi goreng aja` or `dua aja nasi goreng`.
-- **DECREMENT** subtracts quantity when `kurang` precedes the quantity, either after or before the dish name (as in `bakso kurang dua` or `kurang satu bakso`). Zero or negative results remove the item.
+- **DECREMENT** subtracts quantity when `kurang` precedes the quantity after the dish name, as in `bakso kurang dua`. Before the dish name, `kurang` must sit directly before the quantity or the dish (`kurang satu bakso`, `kurang bakso`), so taste requests like `kurang pedas` do not decrement the next dish. Zero or negative results remove the item.
 - **REMOVE_ALL** removes an item when associated with `gajadi`, `batal`, or `cancel`.
 
 The bubble segmenter groups items with assigned quantities and nearby commands. Commas and semicolons separate clauses for both the bubbles and the cart.
@@ -162,7 +163,7 @@ Follow the dataset's attribution and license requirements.
 - **`app.py`**
   - `EvaluationPayload` validates the telemetry request fields and latency list.
   - `load_model(final=False)` lazily constructs and caches the selected `WhisperModel`, trying `local_files_only=True` first to load cached weights before falling back to a first-run download (export `HF_HUB_OFFLINE=1` to also skip fallback tokenizer metadata checks for `cahya/faster-whisper-medium-id`).
-  - `transcribe(audio, final=False)` runs Indonesian VAD-filtered decoding. It joins returned segment text.
+  - `transcribe(audio, final=False)` runs Indonesian VAD-filtered decoding. It joins returned segment text and strips prompt echoes.
   - `detect_speech_activity(audio)` runs faster-whisper's Silero VAD. It reports speech and trailing-pause status.
   - `home()` serves `static/index.html`. `menu()` returns the canonical menu.
   - `benchmarks_dir()` resolves `ASR_BENCHMARKS_DIR` or `benchmarks/`. `get_benchmarks()` (`GET /api/benchmarks`) reads cached offline WER/CER/RTF benchmark JSON reports (ignoring non-WER timing logs like `live-window-latency.json`) and marks an unbenchmarked default final model as pending download.
