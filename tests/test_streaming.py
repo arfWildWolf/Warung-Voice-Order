@@ -68,19 +68,38 @@ class TranscriptionConfigTests(unittest.TestCase):
         self.assertTrue(all(item in options["hotwords"] for item in ORDER_MODIFIERS))
         self.assertTrue(all(item in options["initial_prompt"] for item in MENU_ITEMS))
 
-    def test_transcribe_drops_initial_prompt_echo(self):
+    def test_transcribe_strips_prompt_echo_and_keeps_real_orders(self):
+        cases = [
+            (app.ASR_INITIAL_PROMPT, ""),
+            ("Kata pesanan, kata pesanan, jauh,", "jauh,"),
+            (
+                "Pesanan warung dalam bahasa Indonesia. Dua nasi goreng dan satu es teh.",
+                "Dua nasi goreng dan satu es teh.",
+            ),
+            (
+                "Dua nasi goreng, satu es teh. Kata pesanan.",
+                "Dua nasi goreng, satu es teh.",
+            ),
+            (
+                "nasi goreng, mie goreng, ayam geprek",
+                "nasi goreng, mie goreng, ayam geprek",
+            ),
+            (
+                "es teh, teh tawar, kopi, air mineral",
+                "es teh, teh tawar, kopi, air mineral",
+            ),
+            ("dua nasi goreng dan satu es teh", "dua nasi goreng dan satu es teh"),
+        ]
         model = Mock()
         model.transcribe.side_effect = [
-            ([SimpleNamespace(text=app.ASR_INITIAL_PROMPT)], None),
-            ([SimpleNamespace(text="Kata pesanan, kata pesanan, jauh,")], None),
-            ([SimpleNamespace(text="dua nasi goreng dan satu es teh")], None),
+            ([SimpleNamespace(text=text)], None) for text, _ in cases
         ]
         audio = np.zeros(16_000, dtype=np.float32)
 
         with patch("app.load_model", return_value=model):
-            self.assertEqual(app.transcribe(audio)[0], "")
-            self.assertEqual(app.transcribe(audio)[0], "")
-            self.assertEqual(app.transcribe(audio)[0], "dua nasi goreng dan satu es teh")
+            for text, expected in cases:
+                with self.subTest(text=text):
+                    self.assertEqual(app.transcribe(audio)[0], expected)
 
 
 class StreamingEndpointTests(unittest.TestCase):

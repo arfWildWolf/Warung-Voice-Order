@@ -51,20 +51,53 @@ ASR_INITIAL_PROMPT = (
     + "."
 )
 _PROMPT_TOKENS = re.findall(r"[a-z0-9]+", ASR_INITIAL_PROMPT.casefold())
-_PROMPT_SIXGRAMS = {
-    tuple(_PROMPT_TOKENS[index : index + 6])
-    for index in range(max(0, len(_PROMPT_TOKENS) - 5))
+_PROMPT_HEADER_TOKENS = set(_PROMPT_TOKENS) - {
+    token for phrase in (*MENU_ITEMS, *ORDER_MODIFIERS) for token in phrase.split()
 }
+_ECHO_PHRASES = {("pesanan", "warung"), ("kata", "pesanan")}
 
 
-def _is_prompt_echo(text: str) -> bool:
-    tokens = re.findall(r"[a-z0-9]+", text.casefold())
-    if len(tokens) >= 6:
-        for index in range(len(tokens) - 5):
-            if tuple(tokens[index : index + 6]) in _PROMPT_SIXGRAMS:
-                return True
-    joined = " ".join(tokens)
-    return "pesanan warung" in joined or "kata pesanan" in joined
+def _is_echo_run(run: list[str]) -> bool:
+    for index in range(len(run) - 1):
+        if (run[index], run[index + 1]) in _ECHO_PHRASES:
+            return True
+    return len(run) >= 6 and not _PROMPT_HEADER_TOKENS.isdisjoint(run)
+
+
+def _prompt_echo_mask(tokens: list[str]) -> list[bool]:
+    mask = [False] * len(tokens)
+    for start in range(len(tokens)):
+        for prompt_start in range(len(_PROMPT_TOKENS)):
+            length = 0
+            while (
+                start + length < len(tokens)
+                and prompt_start + length < len(_PROMPT_TOKENS)
+                and tokens[start + length] == _PROMPT_TOKENS[prompt_start + length]
+            ):
+                length += 1
+            if _is_echo_run(tokens[start : start + length]):
+                for index in range(start, start + length):
+                    mask[index] = True
+    return mask
+
+
+def _strip_prompt_echo(text: str) -> str:
+    matches = list(re.finditer(r"[a-z0-9]+", text, re.IGNORECASE))
+    mask = _prompt_echo_mask([match.group().casefold() for match in matches])
+    if not any(mask):
+        return text
+    pieces = []
+    cursor = 0
+    for index, match in enumerate(matches):
+        if not mask[index]:
+            continue
+        if index == 0 or not mask[index - 1]:
+            pieces.append(text[cursor : match.start()])
+        cursor = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+    pieces.append(text[cursor:])
+    return "".join(pieces).strip()
+
+
 ROOT = Path(__file__).parent
 LIVE_WINDOW_SAMPLES = LIVE_WINDOW_SECONDS * SAMPLE_RATE
 
@@ -117,8 +150,7 @@ def transcribe(audio: np.ndarray, final: bool = False) -> tuple[str, float]:
         initial_prompt=ASR_INITIAL_PROMPT,
     )
     text = " ".join(segment.text.strip() for segment in segments).strip()
-    if _is_prompt_echo(text):
-        text = ""
+    text = _strip_prompt_echo(text)
     return text, time.perf_counter() - started
 
 
